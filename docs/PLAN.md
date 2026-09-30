@@ -10,7 +10,7 @@
 
 | Decision             | Default                                                       | Where to change                      |
 | -------------------- | ------------------------------------------------------------- | ------------------------------------ |
-| App name / bundle id | `Khazana` / `com.khazana.app`                               | `app.config.js`                      |
+| App name / bundle id | `Khazana` / `com.khazana.app`                                 | `app.config.js`                      |
 | Package manager      | `npm`                                                         | —                                    |
 | Display font         | **Manrope** (300 display, 400 body, 500/600 labels)           | `design-system/tokens/typography.ts` |
 | CVV                  | Optional field, **off by default**, masked, reveal needs auth | Settings → Security                  |
@@ -221,7 +221,7 @@ Unlock paths (both yield the same DEK):
 ### 5.3 Runtime privacy
 
 - **Auto-lock:** `AppState` → on `background` store timestamp; on `active`, lock if elapsed > timeout (Immediate / 30s / 1m / 5m / 15m).
-- **App-switcher shield:** on `inactive`, render full-screen `BlurView` + logo (hides content in iOS/Android recents).
+- **App-switcher shield:** iOS — on `inactive`, render full-screen shield (`<PrivacyShield />`). Android — JS overlays render too late for the recents snapshot (verified on device), so the "Block screenshots" setting applies FLAG_SECURE app-wide, which blanks the recents preview and blocks captures. Default on (off only in dev builds).
 - **Screenshots:** `expo-screen-capture` prevent on sensitive screens (card detail, document viewer, reveal). Toggle in settings.
 - **Reveal:** full number / CVV masked by default. Reveal requires biometric (setting), auto re-mask after 20s.
 - **Clipboard:** `secureCopy()` copies, shows toast with countdown, clears after N seconds (default 45) if clipboard still holds our value.
@@ -489,13 +489,13 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 ### Phase 2 — Security core + data layer
 
-- [ ] `services/crypto` (random, scrypt KDF, AES-GCM encrypt/decrypt) + unit tests (round-trip, tamper detection)
-- [ ] `services/auth` (DEK generation, PIN wrap/unwrap, biometric store/retrieve, back-off)
-- [ ] `services/db` (SQLCipher open with key, drizzle schema, migrations)
-- [ ] Repositories: cards, documents, files, reminders, tags
-- [ ] `encryptedFileStore` (write/read/delete, temp sweep)
-- [ ] `sessionStore`, auto-lock hook, PrivacyShield, screen-capture helper, secureCopy
-- **Done when:** unit tests pass; manual check that `vault.db` is unreadable without key.
+- [x] `services/crypto` (random, scrypt KDF, AES-GCM encrypt/decrypt) + unit tests (round-trip, tamper detection)
+- [x] `services/auth` (DEK generation, PIN wrap/unwrap, biometric store/retrieve, back-off)
+- [x] `services/db` (SQLCipher open with key, drizzle schema, migrations)
+- [x] Repositories: cards, documents, files, reminders, tags
+- [x] `encryptedFileStore` (write/read/delete, temp sweep)
+- [x] `sessionStore`, auto-lock hook, PrivacyShield, screen-capture helper, secureCopy
+- **Done when:** unit tests pass; manual check that `vault.db` is unreadable without key. ✅ 47 unit tests (crypto, vault, lockout, repositories on real SQLite) + on-device security diagnostics (SQLCipher file has no plaintext, wrong key rejected, scrypt ≈ 200 ms on Moto Edge 60 Fusion).
 
 ### Phase 3 — Onboarding, lock, shell
 

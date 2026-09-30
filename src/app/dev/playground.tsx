@@ -48,6 +48,8 @@ export default function PlaygroundScreen() {
   const setThemePreference = useSettingsStore((state) => state.setThemePreference);
   const hapticsEnabled = useSettingsStore((state) => state.hapticsEnabled);
   const setHapticsEnabled = useSettingsStore((state) => state.setHapticsEnabled);
+  const blockScreenshots = useSettingsStore((state) => state.blockScreenshots);
+  const setBlockScreenshots = useSettingsStore((state) => state.setBlockScreenshots);
 
   const [cardName, setCardName] = useState('');
   const [cardNumber, setCardNumber] = useState('');
@@ -102,6 +104,13 @@ export default function PlaygroundScreen() {
               value={hapticsEnabled}
               onValueChange={setHapticsEnabled}
               accessibilityLabel="Haptics"
+            />
+          </SettingRow>
+          <SettingRow label="Block screenshots">
+            <Switch
+              value={blockScreenshots}
+              onValueChange={setBlockScreenshots}
+              accessibilityLabel="Block screenshots"
             />
           </SettingRow>
         </>,

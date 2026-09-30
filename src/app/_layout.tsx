@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { PrivacyShield, SessionManager } from '@/components/security';
 import { ThemeProvider, ToastProvider, useDesignSystemFonts } from '@/design-system';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -41,7 +42,9 @@ export default function RootLayout() {
           <ThemeProvider preference={themePreference} hapticsEnabled={hapticsEnabled}>
             <ToastProvider>
               <QueryClientProvider client={queryClient}>
+                <SessionManager />
                 <Stack screenOptions={{ headerShown: false, animation: 'fade_from_bottom' }} />
+                <PrivacyShield />
               </QueryClientProvider>
             </ToastProvider>
           </ThemeProvider>

@@ -53,12 +53,11 @@ export function ProgressBar({
   const radiusPx = height / 2;
 
   const stripes = useMemo(() => {
-    const path = Skia.Path.Make();
+    const builder = Skia.PathBuilder.Make();
     for (let x = -height; x < width + height; x += STRIPE_GAP) {
-      path.moveTo(x, height);
-      path.lineTo(x + height, 0);
+      builder.moveTo(x, height).lineTo(x + height, 0);
     }
-    return path;
+    return builder.build();
   }, [width, height]);
 
   const clip = useDerivedValue(() => {
