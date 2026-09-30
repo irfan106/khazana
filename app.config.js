@@ -1,0 +1,110 @@
+// @ts-check
+/**
+ * Continuous Native Generation config.
+ * `ios/` and `android/` are generated from this file via `npx expo prebuild` — never edit them by hand.
+ *
+ * Variants (set APP_VARIANT): development | preview | production.
+ * Each variant gets its own bundle id + name so all three can be installed side by side.
+ */
+
+const APP_NAME = 'Khazana';
+const BUNDLE_ID = 'com.khazana.app';
+const SCHEME = 'khazana';
+
+const VARIANT = process.env.APP_VARIANT ?? 'development';
+const IS_DEV = VARIANT === 'development';
+const IS_PREVIEW = VARIANT === 'preview';
+
+const variantSuffix = IS_DEV ? '.dev' : IS_PREVIEW ? '.preview' : '';
+const variantName = IS_DEV ? `${APP_NAME} Dev` : IS_PREVIEW ? `${APP_NAME} Preview` : APP_NAME;
+
+const CANVAS_LIGHT = '#EEF2F7';
+const CANVAS_DARK = '#0B1220';
+
+/** @type {import('expo/config').ExpoConfig} */
+const config = {
+  name: variantName,
+  slug: 'khazana',
+  scheme: IS_DEV ? `${SCHEME}-dev` : IS_PREVIEW ? `${SCHEME}-preview` : SCHEME,
+  version: '0.1.0',
+  orientation: 'portrait',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'automatic',
+  backgroundColor: CANVAS_LIGHT,
+
+  ios: {
+    bundleIdentifier: `${BUNDLE_ID}${variantSuffix}`,
+    supportsTablet: false,
+    infoPlist: {
+      NSFaceIDUsageDescription: 'Use Face ID to unlock Khazana.',
+      NSCameraUsageDescription: 'Scan cards and documents with the camera.',
+      NSPhotoLibraryUsageDescription: 'Attach document photos from your library.',
+      ITSAppUsesNonExemptEncryption: false,
+    },
+    entitlements: {
+      // Files are unreadable while the device is locked.
+      'com.apple.developer.default-data-protection': 'NSFileProtectionComplete',
+    },
+  },
+
+  android: {
+    package: `${BUNDLE_ID}${variantSuffix}`,
+    allowBackup: false,
+    adaptiveIcon: {
+      backgroundColor: CANVAS_LIGHT,
+      foregroundImage: './assets/android-icon-foreground.png',
+      backgroundImage: './assets/android-icon-background.png',
+      monochromeImage: './assets/android-icon-monochrome.png',
+    },
+    permissions: [
+      'android.permission.USE_BIOMETRIC',
+      'android.permission.CAMERA',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.SCHEDULE_EXACT_ALARM',
+    ],
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+    ],
+    predictiveBackGestureEnabled: false,
+  },
+
+  plugins: [
+    'expo-router',
+    'expo-dev-client',
+    [
+      'expo-splash-screen',
+      {
+        image: './assets/splash-icon.png',
+        imageWidth: 120,
+        resizeMode: 'contain',
+        backgroundColor: CANVAS_LIGHT,
+        dark: { image: './assets/splash-icon.png', backgroundColor: CANVAS_DARK },
+      },
+    ],
+    'expo-font',
+    'expo-localization',
+    'expo-image',
+    ['expo-sqlite', { useSQLCipher: true, enableFTS: true }],
+    ['expo-secure-store', { faceIDPermission: 'Use Face ID to unlock Khazana.' }],
+    ['expo-local-authentication', { faceIDPermission: 'Use Face ID to unlock Khazana.' }],
+    ['expo-notifications', { color: '#2F4A7A' }],
+    'expo-status-bar',
+    'react-native-quick-crypto',
+    // SDK defaults for min SDK / deployment target; override here only if a library needs it.
+    'expo-build-properties',
+  ],
+
+  experiments: {
+    typedRoutes: true,
+    reactCompiler: true,
+  },
+
+  extra: {
+    variant: VARIANT,
+  },
+};
+
+module.exports = config;

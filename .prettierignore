@@ -1,0 +1,7 @@
+node_modules
+ios
+android
+.expo
+dist
+src/services/db/migrations
+package-lock.json
