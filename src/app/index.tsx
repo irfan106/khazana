@@ -1,48 +1,53 @@
-import { Link } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Activity, Palette } from 'lucide-react-native';
+import { StyleSheet } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { APP_VARIANT, IS_DEV_VARIANT } from '@/constants/config';
+import { Button, Screen, Text } from '@/design-system';
 
-/** Phase 0 placeholder — replaced by onboarding / lock / tabs in Phase 3. */
+/** Placeholder — replaced by onboarding / lock / tabs in Phase 3. */
 export default function Index() {
   return (
-    <View style={styles.screen}>
-      <Animated.Text entering={FadeInDown.springify()} style={styles.title}>
-        Khazana
-      </Animated.Text>
-      <Animated.Text entering={FadeInDown.delay(80).springify()} style={styles.subtitle}>
-        Scaffold ready · {APP_VARIANT}
-      </Animated.Text>
+    <Screen contentStyle={styles.content}>
+      <Animated.View entering={FadeInDown.springify().damping(18)}>
+        <Text variant="display" align="center">
+          Khazana
+        </Text>
+      </Animated.View>
+      <Animated.View entering={FadeInDown.delay(80).springify().damping(18)}>
+        <Text color="inkMuted" align="center">
+          Your cards and documents, safe in one place.
+        </Text>
+      </Animated.View>
       {IS_DEV_VARIANT && (
-        <Animated.View entering={FadeInDown.delay(160).springify()}>
-          <Link href="/dev/diagnostics" asChild>
-            <Pressable style={styles.button}>
-              <Text style={styles.buttonLabel}>Native diagnostics</Text>
-            </Pressable>
-          </Link>
+        <Animated.View
+          entering={FadeInDown.delay(160).springify().damping(18)}
+          style={styles.actions}
+        >
+          <Button
+            label="Design system"
+            icon={Palette}
+            fullWidth
+            onPress={() => router.push('/dev/playground')}
+          />
+          <Button
+            label="Native diagnostics"
+            icon={Activity}
+            variant="glass"
+            fullWidth
+            onPress={() => router.push('/dev/diagnostics')}
+          />
+          <Text variant="caption" color="inkSubtle" align="center">
+            {APP_VARIANT} build
+          </Text>
         </Animated.View>
       )}
-    </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    backgroundColor: '#EEF2F7',
-  },
-  title: { fontSize: 44, fontWeight: '300', color: '#0F1B2D' },
-  subtitle: { fontSize: 15, color: '#6B7A90' },
-  button: {
-    marginTop: 24,
-    paddingHorizontal: 24,
-    paddingVertical: 14,
-    borderRadius: 999,
-    backgroundColor: '#2F4A7A',
-  },
-  buttonLabel: { color: '#FFFFFF', fontSize: 15, fontWeight: '500' },
+  content: { justifyContent: 'center', gap: 12 },
+  actions: { marginTop: 36, gap: 12 },
 });

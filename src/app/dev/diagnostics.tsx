@@ -1,7 +1,10 @@
-import { Stack } from 'expo-router';
+import { router } from 'expo-router';
+import { ArrowLeft } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { GlassSurface, IconButton, Screen, Skeleton, Text } from '@/design-system';
 import { type DiagnosticResult, runNativeDiagnostics } from '@/services/diagnostics';
 
 /** Dev-only screen: confirms every native module is linked into the current dev build. */
@@ -13,37 +16,38 @@ export default function DiagnosticsScreen() {
   }, []);
 
   return (
-    <ScrollView contentContainerStyle={styles.content} style={styles.screen}>
-      <Stack.Screen options={{ headerShown: true, title: 'Diagnostics' }} />
-      {results === null && <Text style={styles.muted}>Running checks…</Text>}
-      {results?.map((result) => (
-        <View key={result.name} style={styles.row}>
-          <Text style={[styles.status, { color: result.ok ? '#2F8F6B' : '#C2493D' }]}>
-            {result.ok ? 'PASS' : 'FAIL'}
-          </Text>
-          <View style={styles.rowText}>
-            <Text style={styles.name}>{result.name}</Text>
-            <Text style={styles.muted}>{result.detail}</Text>
-          </View>
-        </View>
+    <Screen scroll contentStyle={styles.content}>
+      <View style={styles.header}>
+        <IconButton icon={ArrowLeft} accessibilityLabel="Back" onPress={() => router.back()} />
+        <Text variant="title">Diagnostics</Text>
+      </View>
+
+      {results === null &&
+        [0, 1, 2, 3, 4].map((index) => <Skeleton key={index} height={72} radius="lg" />)}
+
+      {results?.map((result, index) => (
+        <Animated.View key={result.name} entering={FadeInDown.delay(index * 60).springify()}>
+          <GlassSurface style={styles.row}>
+            <Text variant="overline" color={result.ok ? 'success' : 'danger'} style={styles.status}>
+              {result.ok ? 'PASS' : 'FAIL'}
+            </Text>
+            <View style={styles.rowText}>
+              <Text variant="bodyStrong">{result.name}</Text>
+              <Text variant="caption" color="inkMuted">
+                {result.detail}
+              </Text>
+            </View>
+          </GlassSurface>
+        </Animated.View>
       ))}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#EEF2F7' },
-  content: { padding: 20, gap: 12 },
-  row: {
-    flexDirection: 'row',
-    gap: 14,
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 16,
-    backgroundColor: '#FFFFFF',
-  },
+  content: { gap: 12, paddingBottom: 32 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
   rowText: { flex: 1, gap: 2 },
-  status: { fontSize: 13, fontWeight: '600', width: 40 },
-  name: { fontSize: 15, fontWeight: '500', color: '#0F1B2D' },
-  muted: { fontSize: 13, color: '#6B7A90' },
+  status: { width: 40 },
 });

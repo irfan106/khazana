@@ -481,10 +481,10 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 ### Phase 1 — Design system
 
-- [ ] Tokens (color light/dark, spacing, radius, typography, shadow, motion, card themes)
-- [ ] ThemeProvider + `useTheme`, Manrope embedded
-- [ ] Primitives: Screen, Text, Button, IconButton, GlassSurface, TextField, Chip, Switch, Divider, Skeleton, Toast, ProgressBar, Sheet
-- [ ] Hidden dev route `/_dev/playground` showcasing every primitive in both themes
+- [x] Tokens (color light/dark, spacing, radius, typography, shadow, motion, card themes)
+- [x] ThemeProvider + `useTheme`, Manrope (runtime-loaded via `@expo-google-fonts/manrope`, splash held until ready)
+- [x] Primitives: Screen, Text, Button, IconButton, GlassSurface, TextField, Chip, Switch, Divider, Skeleton, Toast, ProgressBar, Sheet
+- [x] Hidden dev route `/dev/playground` showcasing every primitive in both themes
 - **Done when:** playground looks right in light + dark, all presses animate + haptic.
 
 ### Phase 2 — Security core + data layer
