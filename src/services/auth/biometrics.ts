@@ -9,6 +9,18 @@ export interface BiometricCapability {
   available: boolean;
   enrolled: boolean;
   kind: BiometricKind;
+  /** Platform-correct noun: "Face ID"/"Touch ID" on iOS, "fingerprint"/"face" on Android. */
+  label: string;
+}
+
+// Inlined by babel-preset-expo; keeps this service free of react-native imports.
+const IS_IOS = process.env.EXPO_OS === 'ios';
+
+function labelFor(kind: BiometricKind): string {
+  if (IS_IOS) return kind === 'face' ? 'Face ID' : 'Touch ID';
+  if (kind === 'face') return 'face';
+  if (kind === 'iris') return 'iris';
+  return 'fingerprint';
 }
 
 export async function getBiometricCapability(): Promise<BiometricCapability> {
@@ -19,18 +31,29 @@ export async function getBiometricCapability(): Promise<BiometricCapability> {
   ]);
 
   const { AuthenticationType } = LocalAuthentication;
-  const kind: BiometricKind = types.includes(AuthenticationType.FACIAL_RECOGNITION)
-    ? 'face'
-    : types.includes(AuthenticationType.FINGERPRINT)
+  const has = (type: LocalAuthentication.AuthenticationType) => types.includes(type);
+
+  // Android keystore keys need *strong* biometrics — on most phones that's the fingerprint
+  // sensor (many face-unlock implementations are weak), so prefer it there.
+  const kind: BiometricKind = IS_IOS
+    ? has(AuthenticationType.FACIAL_RECOGNITION)
+      ? 'face'
+      : has(AuthenticationType.FINGERPRINT)
+        ? 'fingerprint'
+        : 'none'
+    : has(AuthenticationType.FINGERPRINT)
       ? 'fingerprint'
-      : types.includes(AuthenticationType.IRIS)
-        ? 'iris'
-        : 'none';
+      : has(AuthenticationType.FACIAL_RECOGNITION)
+        ? 'face'
+        : has(AuthenticationType.IRIS)
+          ? 'iris'
+          : 'none';
 
   return {
     available: hasHardware && enrolled && canUseBiometricSecureStore(),
     enrolled,
     kind,
+    label: labelFor(kind),
   };
 }
 

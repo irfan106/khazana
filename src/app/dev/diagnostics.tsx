@@ -2,9 +2,9 @@ import { router } from 'expo-router';
 import { ArrowLeft, RotateCw } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
-import { GlassSurface, IconButton, Screen, Skeleton, Text } from '@/design-system';
+import { GlassSurface, IconButton, riseIn, Screen, Skeleton, Text } from '@/design-system';
 import {
   type DiagnosticResult,
   runNativeDiagnostics,
@@ -63,7 +63,7 @@ function ResultSection({
           <Skeleton key={index} height={72} radius="lg" />
         ))}
       {results?.map((result, index) => (
-        <Animated.View key={result.name} entering={FadeInDown.delay(index * 60).springify()}>
+        <Animated.View key={result.name} entering={riseIn(index)}>
           <GlassSurface style={styles.row}>
             <Text variant="overline" color={result.ok ? 'success' : 'danger'} style={styles.status}>
               {result.ok ? 'PASS' : 'FAIL'}

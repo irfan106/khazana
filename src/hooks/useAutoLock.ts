@@ -16,7 +16,7 @@ export function useAutoLock(): void {
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
-      if (status !== 'unlocked') return;
+      if (status !== 'unlocked' && status !== 'onboarding') return;
 
       if (next === 'background') {
         if (autoLockSeconds === 0) {

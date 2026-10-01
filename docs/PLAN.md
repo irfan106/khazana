@@ -499,11 +499,11 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 ### Phase 3 — Onboarding, lock, shell
 
-- [ ] Onboarding slides + create PIN + biometrics setup
-- [ ] Lock screen + PinPad
-- [ ] `Stack.Protected` routing, custom tab bar, add modal
-- [ ] Home screen with empty states (real data later)
-- **Done when:** fresh install → onboard → lock/unlock → tabs; auto-lock + app-switcher shield work.
+- [x] Onboarding slides + create PIN + biometrics setup
+- [x] Lock screen + PinPad
+- [x] `Stack.Protected` routing, custom tab bar, add modal
+- [x] Home screen with empty states (real data later)
+- **Done when:** fresh install → onboard → lock/unlock → tabs; auto-lock + app-switcher shield work. ✅ Verified on device: onboarding → PIN (mismatch + match) → biometrics step → Home → Lock now → wrong/right PIN → Forgot PIN erase → back to onboarding. Also: Settings (lock now, biometric toggle, auto-lock, screenshots, theme, haptics) added early.
 
 ### Phase 4 — Cards
 

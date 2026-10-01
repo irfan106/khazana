@@ -3,8 +3,10 @@ import { useCallback } from 'react';
 
 import type { UnlockResult } from '@/services/auth';
 import {
+  disableBiometricUnlock,
   enableBiometricUnlock,
   getBiometricCapability,
+  getLockoutRemainingMs,
   isBiometricUnlockEnabled,
 } from '@/services/auth';
 import {
@@ -27,13 +29,16 @@ export function useVault() {
     setStatus(await bootstrapVault());
   }, [setStatus]);
 
+  /** Creates the vault; status stays in 'onboarding' until `finishOnboarding`. */
   const setup = useCallback(
     async (pin: string) => {
       await setupVault(pin);
-      setStatus('unlocked');
+      setStatus('onboarding');
     },
     [setStatus],
   );
+
+  const finishOnboarding = useCallback(() => setStatus('unlocked'), [setStatus]);
 
   const handleUnlock = useCallback(
     (result: UnlockResult) => {
@@ -70,12 +75,15 @@ export function useVault() {
     status,
     bootstrap,
     setup,
+    finishOnboarding,
     unlockWithPin,
     unlockWithBiometrics,
     lock,
     wipe,
     enableBiometrics: enableBiometricUnlock,
+    disableBiometrics: disableBiometricUnlock,
     isBiometricEnabled: isBiometricUnlockEnabled,
     getBiometricCapability,
+    getLockoutRemainingMs,
   };
 }

@@ -10,11 +10,11 @@ import {
   useState,
 } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { FadeOutUp, LinearTransition, SlideInUp } from 'react-native-reanimated';
+import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../theme';
-import { spring } from '../tokens';
+import { dropIn, fadeOut } from '../tokens';
 import { GlassSurface } from './GlassSurface';
 import { Text } from './Text';
 
@@ -106,10 +106,8 @@ function ToastView({ toast, onDone }: { toast: ToastState; onDone: () => void })
   return (
     <View pointerEvents="box-none" style={[styles.host, { top: insets.top + 8 }]}>
       <Animated.View
-        entering={SlideInUp.springify()
-          .damping(spring.gentle.damping)
-          .stiffness(spring.gentle.stiffness)}
-        exiting={FadeOutUp.duration(180)}
+        entering={dropIn()}
+        exiting={fadeOut({ drift: -10 })}
         layout={LinearTransition}
         accessibilityLiveRegion="polite"
         accessibilityRole="alert"

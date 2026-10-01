@@ -18,7 +18,7 @@ import {
 } from 'lucide-react-native';
 import { type ReactNode, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 
 import {
   Button,
@@ -28,6 +28,7 @@ import {
   GlassSurface,
   IconButton,
   ProgressBar,
+  riseIn,
   Screen,
   Sheet,
   Skeleton,
@@ -66,9 +67,7 @@ export default function PlaygroundScreen() {
   const section = (title: string, children: ReactNode) => (
     <Animated.View
       key={title}
-      entering={FadeInDown.delay(60 * sectionIndex++)
-        .springify()
-        .damping(20)}
+      entering={riseIn(sectionIndex++, { stagger: 50 })}
       style={styles.section}
     >
       <Text variant="overline" color="inkMuted" uppercase>

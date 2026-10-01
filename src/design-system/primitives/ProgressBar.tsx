@@ -48,7 +48,11 @@ export function ProgressBar({
     );
   }, [clamped, delay, progress, reducedMotion]);
 
-  const fillWidth = useDerivedValue(() => Math.max(progress.get() * width, height));
+  // Nothing at 0%; otherwise at least a full rounded cap so tiny values stay visible.
+  const fillWidth = useDerivedValue(() => {
+    const raw = progress.get() * width;
+    return raw < 0.5 ? 0 : Math.max(raw, height);
+  });
   const fillColor = colors[tone];
   const radiusPx = height / 2;
 

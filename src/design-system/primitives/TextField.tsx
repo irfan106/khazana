@@ -1,8 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, TextInput, type TextInputProps, View } from 'react-native';
 import Animated, {
-  FadeInDown,
-  FadeOut,
   interpolate,
   interpolateColor,
   useAnimatedStyle,
@@ -13,7 +11,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useTheme } from '../theme';
-import { spring } from '../tokens';
+import { fadeIn, fadeOut, spring } from '../tokens';
 import { Text } from './Text';
 
 const HEIGHT = 62;
@@ -128,7 +126,7 @@ export function TextField({
         {accessory != null && <View style={styles.accessory}>{accessory}</View>}
       </Animated.View>
       {hasError ? (
-        <Animated.View entering={FadeInDown.duration(180)} exiting={FadeOut.duration(120)}>
+        <Animated.View entering={fadeIn()} exiting={fadeOut({ duration: 120 })}>
           <Text variant="caption" color="danger" style={styles.message}>
             {error}
           </Text>
