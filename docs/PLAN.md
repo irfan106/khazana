@@ -518,11 +518,11 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 ### Phase 5 — Documents
 
-- [ ] Document type registry + validators (Verhoeff, PAN, passport…) + tests
-- [ ] Capture: scanner, image picker, PDF picker → resize → thumb → encrypt
-- [ ] List (chips + grid), add/edit, detail, viewer (image zoom + PDF)
-- [ ] Share with temp file lifecycle
-- **Done when:** documents CRUD; no plaintext images in any cache folder (verified via device file browser).
+- [x] Document type registry + validators (Verhoeff, PAN, passport…) + tests
+- [x] Capture: scanner, image picker, PDF picker → resize → thumb → encrypt (auto-lock grace while a system picker is open)
+- [x] List (chips + grid), add/edit, detail, viewer (image zoom + PDF)
+- [x] Share with temp file lifecycle
+- **Done when:** documents CRUD; no plaintext images in any cache folder (verified via device file browser). ✅ Scan → save → detail → zoom viewer → edit → share verified on device; scanner/manipulator/share plaintext gone from cache after use. ⏳ PDF import + viewer and photo-library import still to try on device.
 
 ### Phase 6 — Reminders, search, settings, backup
 

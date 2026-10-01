@@ -4,12 +4,15 @@ import { open, randomId, requireSessionKey, seal } from '../crypto';
 
 /**
  * Document images / PDFs, sealed with the vault DEK (AES-256-GCM).
- * Layout: <documents>/vault/<id>.bin — the id is bound as associated data,
- * so blobs can't be swapped between records.
+ * Layout: <documents>/vault/<id>.bin (+ <id>.thumb.bin). The id and variant are
+ * bound as associated data, so blobs can't be swapped between records or variants.
  */
 const VAULT_DIR_NAME = 'vault';
 
-const fileAad = (id: string) => `khazana.file.v1:${id}`;
+export type FileVariant = 'original' | 'thumb';
+
+const fileAad = (id: string, variant: FileVariant) =>
+  variant === 'original' ? `khazana.file.v1:${id}` : `khazana.file.v1:${id}:${variant}`;
 
 function vaultDirectory(): Directory {
   const directory = new Directory(Paths.document, VAULT_DIR_NAME);
@@ -17,9 +20,10 @@ function vaultDirectory(): Directory {
   return directory;
 }
 
-function blobFile(id: string): File {
+function blobFile(id: string, variant: FileVariant): File {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Invalid file id.');
-  return new File(vaultDirectory(), `${id}.bin`);
+  const suffix = variant === 'original' ? '' : `.${variant}`;
+  return new File(vaultDirectory(), `${id}${suffix}.bin`);
 }
 
 export interface StoredFile {
@@ -28,23 +32,35 @@ export interface StoredFile {
   size: number;
 }
 
-export function writeEncryptedFile(plaintext: Uint8Array): StoredFile {
-  const id = randomId();
-  const file = blobFile(id);
+function writeVariant(id: string, variant: FileVariant, plaintext: Uint8Array): void {
+  const file = blobFile(id, variant);
   file.create({ overwrite: true });
-  file.write(seal(requireSessionKey(), plaintext, fileAad(id)));
+  file.write(seal(requireSessionKey(), plaintext, fileAad(id, variant)));
+}
+
+/** Stores a blob (and optionally its thumbnail) under a fresh id. */
+export function writeEncryptedFile(plaintext: Uint8Array, thumbnail?: Uint8Array): StoredFile {
+  const id = randomId();
+  writeVariant(id, 'original', plaintext);
+  if (thumbnail) writeVariant(id, 'thumb', thumbnail);
   return { id, size: plaintext.length };
 }
 
 /** Decrypts into memory. Never writes plaintext to disk. */
-export async function readEncryptedFile(id: string): Promise<Uint8Array> {
-  const sealed = await blobFile(id).bytes();
-  return open(requireSessionKey(), sealed, fileAad(id));
+export async function readEncryptedFile(
+  id: string,
+  variant: FileVariant = 'original',
+): Promise<Uint8Array> {
+  const sealed = await blobFile(id, variant).bytes();
+  return open(requireSessionKey(), sealed, fileAad(id, variant));
 }
 
+/** Removes the blob and its thumbnail. */
 export function deleteEncryptedFile(id: string): void {
-  const file = blobFile(id);
-  if (file.exists) file.delete();
+  for (const variant of ['original', 'thumb'] as const) {
+    const file = blobFile(id, variant);
+    if (file.exists) file.delete();
+  }
 }
 
 /** Irreversible: removes every stored blob. */

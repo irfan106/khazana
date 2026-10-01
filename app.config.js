@@ -93,6 +93,21 @@ const config = {
     ['expo-notifications', { color: '#2F4A7A' }],
     'expo-status-bar',
     'react-native-quick-crypto',
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'Attach document photos from your library.',
+        cameraPermission: 'Scan cards and documents with the camera.',
+        microphonePermission: false,
+      },
+    ],
+    'expo-sharing',
+    [
+      'react-native-document-scanner-plugin',
+      { cameraPermission: 'Scan cards and documents with the camera.' },
+    ],
+    'react-native-blob-util',
+    '@config-plugins/react-native-pdf',
     // SDK defaults for min SDK / deployment target; override here only if a library needs it.
     'expo-build-properties',
   ],

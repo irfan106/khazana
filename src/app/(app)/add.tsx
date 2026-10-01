@@ -12,19 +12,12 @@ import {
   riseIn,
   Text,
   useTheme,
-  useToast,
 } from '@/design-system';
 
 /** "+" action sheet: choose what to add. Options spring up over a dimmed backdrop. */
 export default function AddScreen() {
   const { colors, radius, shadows } = useTheme();
-  const toast = useToast();
   const insets = useSafeAreaInsets();
-
-  const choose = (what: string) => {
-    router.back();
-    toast.show({ message: `Adding ${what} arrives in the next phase`, tone: 'info' });
-  };
 
   return (
     <View style={styles.fill}>
@@ -55,7 +48,7 @@ export default function AddScreen() {
           icon={FileText}
           title="Document"
           subtitle="Aadhaar, PAN, passport, licence…"
-          onPress={() => choose('documents')}
+          onPress={() => router.replace('/documents/new')}
         />
 
         <Animated.View entering={fadeIn(0, { delay: 180 })} style={styles.close}>
