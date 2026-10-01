@@ -48,7 +48,7 @@ export default function AddScreen() {
           icon={CreditCard}
           title="Card"
           subtitle="Credit, debit, prepaid or forex"
-          onPress={() => choose('cards')}
+          onPress={() => router.replace('/cards/new')}
         />
         <Option
           index={2}

@@ -98,7 +98,7 @@ export default function HomeScreen() {
       </Animated.View>
 
       <Animated.View entering={enter(2)} style={styles.actions}>
-        <QuickAction icon={CreditCard} label="Card" onPress={() => router.push('/add')} />
+        <QuickAction icon={CreditCard} label="Card" onPress={() => router.push('/cards/new')} />
         <QuickAction icon={FileText} label="Document" onPress={() => router.push('/add')} />
         <QuickAction icon={ScanLine} label="Scan" onPress={() => soon('Scanning')} />
       </Animated.View>
@@ -111,7 +111,7 @@ export default function HomeScreen() {
               title="Start your Khazana"
               body="Add a card or a document. Everything stays encrypted on this phone."
               actionLabel="Add your first card"
-              onAction={() => router.push('/add')}
+              onAction={() => router.push('/cards/new')}
             />
           </GlassSurface>
         </Animated.View>

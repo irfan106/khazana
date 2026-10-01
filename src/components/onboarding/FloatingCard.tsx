@@ -13,7 +13,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { CardVisual } from '@/components/cards/CardVisual';
+import { CardFace, type CardFaceData } from '@/components/cards/CardFace';
 import { type CardTheme, cardThemeList } from '@/design-system';
 
 interface FloatingCardProps {
@@ -67,7 +67,7 @@ export function FloatingCard({ width, position, themes }: FloatingCardProps) {
       <Animated.View style={floatStyle}>
         {themes.map((theme, index) => (
           <ThemeLayer key={theme.id} index={index} position={position} last={index === 0}>
-            <CardVisual theme={theme} width={cardWidth} issuer="Khazana" />
+            <CardFace data={DEMO_CARD} theme={theme} width={cardWidth} />
           </ThemeLayer>
         ))}
       </Animated.View>
@@ -94,6 +94,8 @@ function ThemeLayer({
     <Animated.View style={[!last && StyleSheet.absoluteFill, style]}>{children}</Animated.View>
   );
 }
+
+const DEMO_CARD: CardFaceData = { issuer: 'Khazana', network: 'visa', last4: '4125' };
 
 export const ONBOARDING_THEMES: CardTheme[] = [
   cardThemeList[0]!, // frost

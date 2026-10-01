@@ -1,34 +1,242 @@
 import { router } from 'expo-router';
-import { CreditCard } from 'lucide-react-native';
-import { StyleSheet } from 'react-native';
+import { ChevronRight, CreditCard, Plus, Snowflake } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EmptyState, TAB_BAR_CLEARANCE } from '@/components/common';
-import { riseIn, Screen, Text } from '@/design-system';
+import { CardDetailSheet, CardStack, type RevealedCard } from '@/components/cards';
+import {
+  EmptyState,
+  TAB_BAR_CLEARANCE,
+  TAB_BAR_HEIGHT,
+  tabBarBottomPadding,
+} from '@/components/common';
+import {
+  fadeIn,
+  IconButton,
+  PressableScale,
+  riseIn,
+  Screen,
+  SCREEN_GUTTER,
+  Skeleton,
+  Text,
+  useTheme,
+  useToast,
+} from '@/design-system';
+import { useCardMutations, useCards, useCardSecret } from '@/hooks/useCards';
+import { useSecureCopy } from '@/hooks/useSecureCopy';
+import type { CardSummary } from '@/interfaces';
+import { formatExpiry } from '@/utils/expiry';
+import { formatMoney } from '@/utils/money';
 
-/** Phase 4 replaces this with the vertical card stack. */
+const REVEAL_SECONDS = 30;
+
 export default function CardsScreen() {
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { haptics } = useTheme();
+  const toast = useToast();
+  const { data: cards, isLoading } = useCards();
+  const { update } = useCardMutations();
+  const getSecret = useCardSecret();
+  const secureCopy = useSecureCopy();
+
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<RevealedCard | null>(null);
+  const [stackHeight, setStackHeight] = useState(0);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailSession, setDetailSession] = useState(0);
+  const knownIds = useRef<Set<string> | null>(null);
+
+  const list = cards ?? [];
+  const cardWidth = Math.min(width - SCREEN_GUTTER * 2, 400);
+  const focused = list.find((card) => card.id === focusedId) ?? list[0] ?? null;
+  const activeReveal = revealed && revealed.id === focused?.id ? revealed : null;
+
+  // Bring a newly added card to the front.
+  useEffect(() => {
+    if (!cards) return;
+    const previous = knownIds.current;
+    knownIds.current = new Set(cards.map((card) => card.id));
+    const added = previous ? cards.find((card) => !previous.has(card.id)) : undefined;
+    if (added) setFocusedId(added.id);
+  }, [cards]);
+
+  // Revealed details hide themselves.
+  useEffect(() => {
+    if (!revealed) return;
+    const timer = setTimeout(() => setRevealed(null), REVEAL_SECONDS * 1000);
+    return () => clearTimeout(timer);
+  }, [revealed]);
+
+  const toggleReveal = async (card: CardSummary) => {
+    if (activeReveal?.id === card.id) {
+      setRevealed(null);
+      return;
+    }
+    const secret = await getSecret(card.id, 'Show card details');
+    if (!secret) return;
+    haptics.impact('light');
+    setRevealed({ id: card.id, ...secret });
+  };
+
+  const copyNumber = async (card: CardSummary) => {
+    const pan =
+      activeReveal?.id === card.id
+        ? activeReveal.pan
+        : (await getSecret(card.id, 'Copy card number'))?.pan;
+    if (pan) await secureCopy(pan, 'Card number');
+  };
+
+  const toggleFreeze = (card: CardSummary) => {
+    update.mutate({ id: card.id, patch: { isFrozen: !card.isFrozen } });
+    toast.show({
+      message: card.isFrozen ? 'Unfrozen' : 'Marked as frozen',
+      tone: 'info',
+      icon: Snowflake,
+    });
+  };
+
+  const openDetails = () => {
+    setRevealed(null);
+    setDetailSession((session) => session + 1);
+    setDetailOpen(true);
+  };
+
   return (
     <Screen contentStyle={styles.content} edges={['top']}>
-      <Animated.View entering={riseIn(0)}>
-        <Text variant="title" align="center">
-          Cards
-        </Text>
-      </Animated.View>
-      <Animated.View entering={riseIn(1, { stagger: 80 })} style={styles.center}>
-        <EmptyState
-          icon={CreditCard}
-          title="Your wallet is empty"
-          body="Add a credit or debit card to see it here."
-          actionLabel="Add card"
-          onAction={() => router.push('/add')}
+      <View style={styles.header}>
+        <View style={styles.headerText}>
+          {focused ? (
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={`${focused.nickname || focused.issuer} details`}
+              onPress={openDetails}
+              scaleTo={0.98}
+            >
+              <Animated.View key={focused.id} entering={fadeIn(0, { duration: 220 })}>
+                <CardHeadline card={focused} />
+              </Animated.View>
+            </PressableScale>
+          ) : (
+            <Animated.View entering={riseIn(0)}>
+              <Text variant="title">Cards</Text>
+            </Animated.View>
+          )}
+        </View>
+        <IconButton
+          icon={Plus}
+          accessibilityLabel="Add card"
+          onPress={() => router.push('/cards/new')}
         />
-      </Animated.View>
+      </View>
+
+      {isLoading ? (
+        <View style={styles.loading}>
+          <Skeleton height={cardWidth / 1.586} radius="card" />
+        </View>
+      ) : list.length === 0 ? (
+        <Animated.View entering={riseIn(1)} style={styles.empty}>
+          <EmptyState
+            icon={CreditCard}
+            title="Your wallet is empty"
+            body="Add a credit or debit card to see it here."
+            actionLabel="Add card"
+            onAction={() => router.push('/cards/new')}
+          />
+        </Animated.View>
+      ) : (
+        <Animated.View
+          entering={riseIn(1)}
+          style={styles.stackArea}
+          onLayout={(event) => setStackHeight(event.nativeEvent.layout.height)}
+        >
+          {stackHeight > 0 && (
+            <CardStack
+              cards={list}
+              width={cardWidth}
+              height={stackHeight}
+              bottomInset={TAB_BAR_HEIGHT + tabBarBottomPadding(insets.bottom)}
+              focusedId={focused?.id ?? null}
+              onFocusChange={(id) => {
+                setRevealed(null);
+                setFocusedId(id);
+              }}
+              revealed={activeReveal}
+              onToggleReveal={(card) => void toggleReveal(card)}
+              onCopy={(card) => void copyNumber(card)}
+              onToggleFreeze={toggleFreeze}
+              onOpenDetails={openDetails}
+            />
+          )}
+        </Animated.View>
+      )}
+
+      <CardDetailSheet
+        key={detailSession}
+        card={focused}
+        visible={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        onEdit={(card) => {
+          setDetailOpen(false);
+          router.push({ pathname: '/cards/[id]/edit', params: { id: card.id } });
+        }}
+      />
     </Screen>
   );
 }
 
+const KIND_LABELS: Record<CardSummary['kind'], string> = {
+  credit: 'Credit',
+  debit: 'Debit',
+  prepaid: 'Prepaid',
+  forex: 'Forex',
+};
+
+function ordinal(day: number): string {
+  const suffix =
+    day % 100 >= 11 && day % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][day % 10] ?? 'th');
+  return `${day}${suffix}`;
+}
+
+/** Focused card's headline: available credit (or last 4) — the screen's contextual title. */
+function CardHeadline({ card }: { card: CardSummary }) {
+  const { colors } = useTheme();
+  const hasLimit = card.creditLimit != null && card.creditLimit > 0;
+  const available = hasLimit ? Math.max(card.creditLimit! - (card.outstanding ?? 0), 0) : null;
+  const expiry = formatExpiry({ month: card.expMonth, year: card.expYear });
+  const details = [
+    hasLimit ? `available of ${formatMoney(card.creditLimit!)}` : `expires ${expiry}`,
+    card.dueDay ? `due on the ${ordinal(card.dueDay)}` : null,
+  ].filter(Boolean);
+
+  return (
+    <View style={styles.headline}>
+      <Text variant="label" color="inkMuted" numberOfLines={1}>
+        {card.nickname || card.issuer} · {KIND_LABELS[card.kind]}
+      </Text>
+      <View style={styles.figureRow}>
+        <Text variant="title" tabular numberOfLines={1} style={styles.figure}>
+          {available != null ? formatMoney(available) : `•••• ${card.last4}`}
+        </Text>
+        <ChevronRight size={20} color={colors.inkSubtle} strokeWidth={1.8} />
+      </View>
+      <Text variant="caption" color="inkMuted" numberOfLines={1}>
+        {details.join(' · ')}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  content: { paddingTop: 16, paddingBottom: TAB_BAR_CLEARANCE },
-  center: { flex: 1, justifyContent: 'center' },
+  content: { paddingTop: 8, gap: 8 },
+  header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 76 },
+  headerText: { flex: 1 },
+  headline: { gap: 1 },
+  figureRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  figure: { flexShrink: 1 },
+  loading: { marginTop: 60 },
+  empty: { flex: 1, justifyContent: 'center', paddingBottom: TAB_BAR_CLEARANCE },
+  stackArea: { flex: 1, marginHorizontal: -4 },
 });

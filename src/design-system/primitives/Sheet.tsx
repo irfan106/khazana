@@ -1,7 +1,13 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import {
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+  ScrollView,
+} from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
@@ -15,6 +21,8 @@ import { useTheme } from '../theme';
 import { easing, spring } from '../tokens';
 import { Text } from './Text';
 
+const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
+
 export interface SheetProps {
   visible: boolean;
   /** Called on backdrop tap, drag-dismiss or Android back. Parent sets `visible=false`. */
@@ -23,13 +31,25 @@ export interface SheetProps {
   children: ReactNode;
   /** Max height as a fraction of the window. */
   maxHeightRatio?: number;
+  /**
+   * Tall content: body scrolls and drag-to-dismiss moves to the handle/title area
+   * so the two gestures never compete.
+   */
+  scrollable?: boolean;
 }
 
 const DISMISS_DISTANCE_RATIO = 0.3;
 const DISMISS_VELOCITY = 900;
 
 /** Bottom sheet: springs up over a dimmed backdrop, drag down to dismiss. */
-export function Sheet({ visible, onClose, title, children, maxHeightRatio = 0.9 }: SheetProps) {
+export function Sheet({
+  visible,
+  onClose,
+  title,
+  children,
+  maxHeightRatio = 0.9,
+  scrollable = false,
+}: SheetProps) {
   const { colors, radius, shadows, haptics } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -43,7 +63,8 @@ export function Sheet({ visible, onClose, title, children, maxHeightRatio = 0.9 
   useEffect(() => {
     if (!mounted || sheetHeight === 0) return;
     if (visible) {
-      translateY.set(withSpring(0, spring.gentle));
+      // Smooth ease-out, no overshoot (matches the app-wide entrance motion).
+      translateY.set(withTiming(0, { duration: 380, easing: EASE_OUT }));
     } else {
       translateY.set(
         withTiming(sheetHeight + 40, { duration: 220, easing: easing.exit }, (finished) => {
@@ -80,6 +101,19 @@ export function Sheet({ visible, onClose, title, children, maxHeightRatio = 0.9 
 
   if (!mounted) return null;
 
+  const header = (
+    <View style={styles.header}>
+      <View style={styles.handleArea}>
+        <View style={[styles.handle, { backgroundColor: colors.hairline }]} />
+      </View>
+      {title != null && (
+        <Text variant="headline" align="center" style={styles.title}>
+          {title}
+        </Text>
+      )}
+    </View>
+  );
+
   return (
     <Modal
       transparent
@@ -97,34 +131,43 @@ export function Sheet({ visible, onClose, title, children, maxHeightRatio = 0.9 
           <Pressable accessibilityLabel="Close" style={styles.fill} onPress={onClose} />
         </Animated.View>
 
-        <GestureDetector gesture={pan}>
-          <Animated.View
-            accessibilityViewIsModal
-            onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
-            style={[
-              styles.sheet,
-              {
-                maxHeight: windowHeight * maxHeightRatio,
-                paddingBottom: insets.bottom + 16,
-                backgroundColor: colors.surfaceStrong,
-                borderTopLeftRadius: radius.sheet,
-                borderTopRightRadius: radius.sheet,
-              },
-              shadows.floating,
-              sheetStyle,
-            ]}
-          >
-            <View style={styles.handleArea}>
-              <View style={[styles.handle, { backgroundColor: colors.hairline }]} />
-            </View>
-            {title != null && (
-              <Text variant="headline" align="center" style={styles.title}>
-                {title}
-              </Text>
-            )}
-            <View style={styles.content}>{children}</View>
-          </Animated.View>
-        </GestureDetector>
+        <Animated.View
+          accessibilityViewIsModal
+          onLayout={(event) => setSheetHeight(event.nativeEvent.layout.height)}
+          style={[
+            styles.sheet,
+            {
+              maxHeight: windowHeight * maxHeightRatio,
+              paddingBottom: scrollable ? 0 : insets.bottom + 16,
+              backgroundColor: colors.surfaceStrong,
+              borderTopLeftRadius: radius.sheet,
+              borderTopRightRadius: radius.sheet,
+            },
+            shadows.floating,
+            sheetStyle,
+          ]}
+        >
+          {scrollable ? (
+            <>
+              <GestureDetector gesture={pan}>{header}</GestureDetector>
+              <ScrollView
+                style={styles.scroll}
+                contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 20 }]}
+                showsVerticalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+              >
+                {children}
+              </ScrollView>
+            </>
+          ) : (
+            <GestureDetector gesture={pan}>
+              <View>
+                {header}
+                <View style={styles.content}>{children}</View>
+              </View>
+            </GestureDetector>
+          )}
+        </Animated.View>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -133,7 +176,9 @@ export function Sheet({ visible, onClose, title, children, maxHeightRatio = 0.9 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  header: { paddingBottom: 2 },
   handleArea: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
+  scroll: { flexGrow: 0 },
   handle: { width: 40, height: 5, borderRadius: 3 },
   title: { marginTop: 6, marginBottom: 4 },
   content: { paddingHorizontal: 20, paddingTop: 12 },

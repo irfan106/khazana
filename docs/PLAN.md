@@ -507,13 +507,14 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 ### Phase 4 — Cards
 
-- [ ] Card utils (Luhn, network detect, masks, formatters) + tests
-- [ ] CardFace / CardBack / CardFlip / CardShine + `useTilt`
-- [ ] CardStack (prototype v2 in Reanimated), action row, empty state
-- [ ] Add / edit card form with live preview + theme picker
-- [ ] Detail sheet: balance, limit bar, reveal, copy, share, freeze, delete
-- [ ] Home summary + utilization wired to real data
-- **Done when:** full CRUD, stack at 60/120 fps with 15+ cards on mid-range Android.
+- [x] Card utils (Luhn, network detect, masks, formatters) + tests
+- [x] CardFace / CardBack / CardFlip / CardShine + `useTilt`
+- [x] CardStack (prototype v2 in Reanimated): contextual header, swipe-left action tray, swipe-right / header tap for details, tap-to-reveal on the card face, faded wallet pocket, empty state
+- [x] Add / edit card form with live preview + theme picker
+- [x] Detail sheet: balance, limit bar, reveal, copy, share, freeze, delete
+- [x] Home summary + utilization wired to real data
+- [x] Tab bar with domed border around the add button
+- **Done when:** full CRUD, stack at 60/120 fps with 15+ cards on mid-range Android. ✅ CRUD, reveal with fingerprint, tray and swipe-to-details verified on device. ⏳ 15+ card perf check moves to Phase 8.
 
 ### Phase 5 — Documents
 
