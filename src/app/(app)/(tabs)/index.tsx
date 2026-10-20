@@ -14,7 +14,6 @@ import {
   Screen,
   Text,
   useTheme,
-  useToast,
 } from '@/design-system';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
@@ -38,7 +37,6 @@ const inr = new Intl.NumberFormat('en-IN', {
 const enter = (index: number) => riseIn(index, { stagger: 70 });
 
 export default function HomeScreen() {
-  const toast = useToast();
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
   const [title] = useState(() => greeting());
@@ -53,9 +51,6 @@ export default function HomeScreen() {
   const totalOutstanding = cards.reduce((sum, card) => sum + (card.outstanding ?? 0), 0);
   const utilization = totalLimit > 0 ? totalOutstanding / totalLimit : 0;
   const isEmpty = cards.length === 0 && documents.length === 0;
-
-  const soon = (feature: string) =>
-    toast.show({ message: `${feature} is coming in a later phase`, tone: 'info' });
 
   return (
     <Screen scroll contentStyle={styles.content} edges={['top']}>
@@ -120,7 +115,7 @@ export default function HomeScreen() {
           label="Document"
           onPress={() => router.push('/documents/new')}
         />
-        <QuickAction icon={ScanLine} label="Scan" onPress={() => soon('Scanning')} />
+        <QuickAction icon={ScanLine} label="Scan" onPress={() => router.push('/cards/scan')} />
       </Animated.View>
 
       {isEmpty ? (

@@ -57,7 +57,7 @@ Nice-to-have list (Section 12) stays parked until core v1 is done.
 | Images              | `expo-image` (**cachePolicy none/memory** for decrypted), `expo-image-picker`, `expo-image-manipulator` |                                                       |
 | Files               | `expo-file-system` (new `File`/`Directory` API), `expo-document-picker`, `expo-sharing`                 |                                                       |
 | PDF view            | `react-native-pdf` + `react-native-blob-util` + `@config-plugins/react-native-pdf`                      |                                                       |
-| Card OCR            | `expo-camera` + `@react-native-ml-kit/text-recognition`                                                 | Photo → OCR → parse                                   |
+| Card OCR            | `expo-camera` + local `modules/card-ocr` (ML Kit / Vision)                                              | Photo → OCR → parse                                   |
 | Doc scan            | `react-native-document-scanner-plugin`                                                                  | VisionKit (iOS) / ML Kit (Android), edge detect       |
 | Notifications       | `expo-notifications` (local only)                                                                       | Due / expiry reminders                                |
 | Privacy             | `expo-screen-capture`, `expo-clipboard`                                                                 | Screenshot block, clipboard auto-clear                |
@@ -535,7 +535,9 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 ### Phase 7 — Card OCR scan
 
-- [ ] Camera screen with overlay, OCR, `parseCard` + tests with sample OCR strings
+- [x] Camera screen with overlay, OCR, `parseCard` + tests with sample OCR strings
+  - OCR via local Expo module `modules/card-ocr` (ML Kit bundled model on Android, Vision on iOS) — the community ML Kit wrapper is legacy-bridge only
+  - Scan result handed to the add form in memory (`cardScanStore`), never via route params; photo deleted right after OCR
 - **Done when:** common Indian cards scan with correct PAN + expiry most of the time; fallback manual always available.
 
 ### Phase 8 — Polish & release candidate

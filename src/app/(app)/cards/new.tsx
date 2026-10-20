@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
-import { X } from 'lucide-react-native';
+import { ScanLine, X } from 'lucide-react-native';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { CardForm } from '@/components/cards';
+import { themeForBank } from '@/constants/banks';
 import {
   DEFAULT_CARD_THEME,
   IconButton,
@@ -11,22 +13,54 @@ import {
   Text,
   useToast,
 } from '@/design-system';
+import { useTakeScannedCard } from '@/hooks/useCardScan';
 import { useCardMutations } from '@/hooks/useCards';
-import { emptyCardForm, toNewCardInput } from '@/validation/cardSchema';
+import { formatCardNumber } from '@/utils/cardNetwork';
+import { type CardFormValues, emptyCardForm, toNewCardInput } from '@/validation/cardSchema';
 
 export default function NewCardScreen() {
   const toast = useToast();
   const { create } = useCardMutations();
+  const takeScan = useTakeScannedCard();
+
+  // A scan result (if we came from the camera) prefills the form once, for review.
+  const [initial] = useState<{ values: CardFormValues; scanned: boolean }>(() => {
+    const scan = takeScan();
+    const empty = emptyCardForm(DEFAULT_CARD_THEME);
+    if (!scan?.number) return { values: empty, scanned: false };
+    const network = scan.network ?? 'other';
+    return {
+      scanned: true,
+      values: {
+        ...empty,
+        number: formatCardNumber(scan.number, network),
+        network,
+        expiry: scan.expiry ?? '',
+        holderName: scan.holderName ?? '',
+        issuer: scan.issuer ?? '',
+        themeId: (scan.issuer && themeForBank(scan.issuer)) || DEFAULT_CARD_THEME,
+      },
+    };
+  });
 
   return (
     <Screen padded={false} contentStyle={styles.content}>
       <View style={styles.header}>
         <IconButton icon={X} accessibilityLabel="Cancel" onPress={() => router.back()} />
-        <Text variant="headline">Add card</Text>
-        <View style={styles.spacer} />
+        <Text variant="headline">{initial.scanned ? 'Check scanned card' : 'Add card'}</Text>
+        <IconButton
+          icon={ScanLine}
+          accessibilityLabel="Scan card with camera"
+          onPress={() => router.replace('/cards/scan')}
+        />
       </View>
+      {initial.scanned && (
+        <Text variant="caption" color="inkMuted" align="center" style={styles.notice}>
+          Filled in from your scan. Check every field before saving.
+        </Text>
+      )}
       <CardForm
-        initialValues={emptyCardForm(DEFAULT_CARD_THEME)}
+        initialValues={initial.values}
         submitLabel="Save card"
         onSubmit={async (values) => {
           try {
@@ -51,5 +85,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: SCREEN_GUTTER,
     paddingVertical: 8,
   },
-  spacer: { width: 48 },
+  notice: { paddingHorizontal: SCREEN_GUTTER },
 });

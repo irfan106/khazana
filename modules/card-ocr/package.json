@@ -1,0 +1,10 @@
+{
+  "name": "card-ocr",
+  "version": "0.1.0",
+  "description": "On-device text recognition for card scanning (ML Kit on Android, Vision on iOS)",
+  "main": "index.ts",
+  "license": "UNLICENSED",
+  "author": "Vaultlet",
+  "homepage": "https://github.com/irfan106/khazana",
+  "private": true
+}

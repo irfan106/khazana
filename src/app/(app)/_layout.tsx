@@ -9,6 +9,10 @@ export default function AppLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="cards/new" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen
+        name="cards/scan"
+        options={{ animation: 'fade', contentStyle: { backgroundColor: '#05080F' } }}
+      />
       <Stack.Screen name="cards/[id]/edit" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="documents/new" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="documents/[id]/index" options={{ animation: 'slide_from_right' }} />

@@ -103,6 +103,13 @@ const config = {
     ],
     'expo-sharing',
     [
+      'expo-camera',
+      {
+        cameraPermission: 'Scan cards and documents with the camera.',
+        recordAudioAndroid: false,
+      },
+    ],
+    [
       'react-native-document-scanner-plugin',
       { cameraPermission: 'Scan cards and documents with the camera.' },
     ],

@@ -18,6 +18,7 @@ const CAPTURE_CACHE_DIRS = [
   'ImageManipulator',
   'DocumentPicker',
   'mlkit_docscan_ui_client',
+  'Camera',
 ];
 
 function tempDirectory(): Directory {
