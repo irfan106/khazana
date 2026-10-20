@@ -13,6 +13,7 @@ import type { KdfParams } from '@/services/crypto';
 import { createAccountRepository } from '@/services/repositories/accountRepository';
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
+import { createLoginRepository } from '@/services/repositories/loginRepository';
 import { createReminderRepository } from '@/services/repositories/reminderRepository';
 import { createTagRepository } from '@/services/repositories/tagRepository';
 
@@ -154,6 +155,7 @@ describe('backup bundle', () => {
     const targetIO = memoryIO();
     expect(applyBundle(target.db, parsed!, 'merge', targetIO)).toEqual({
       accounts: 0,
+      logins: 0,
       cards: 1,
       documents: 1,
       files: 1,
@@ -186,6 +188,7 @@ describe('backup bundle', () => {
 
     expect(applyBundle(target.db, bundle, 'merge', io)).toEqual({
       accounts: 0,
+      logins: 0,
       cards: 0,
       documents: 0,
       files: 0,
@@ -273,5 +276,28 @@ describe('backup bundle v2', () => {
     const parsed = parseBundle(legacy);
     expect(parsed?.accounts).toEqual([]);
     expect(parsed?.cards[0]).toMatchObject({ pin: null, accountId: null });
+  });
+});
+
+describe('backup bundle v3', () => {
+  it('round-trips logins with their passwords and notes', async () => {
+    const source = createTestDatabase();
+    const target = createTestDatabase();
+    const login = createLoginRepository(source.db).create({
+      title: 'Gmail',
+      password: 'Correct-Horse-9-Battery',
+      category: 'email',
+      notes: 'codes',
+    });
+    const bundle = parseBundle(
+      JSON.parse(JSON.stringify(await collectBundle(source.db, memoryIO()))),
+    );
+    expect(applyBundle(target.db, bundle!, 'merge', memoryIO())).toMatchObject({ logins: 1 });
+    expect(createLoginRepository(target.db).getSecret(login.id)).toEqual({
+      password: 'Correct-Horse-9-Battery',
+      notes: 'codes',
+    });
+    source.close();
+    target.close();
   });
 });

@@ -2,12 +2,14 @@ import { getDatabase } from '../db/client';
 import { createAccountRepository } from './accountRepository';
 import { createCardRepository } from './cardRepository';
 import { createDocumentRepository } from './documentRepository';
+import { createLoginRepository } from './loginRepository';
 import { createReminderRepository } from './reminderRepository';
 import { createTagRepository } from './tagRepository';
 
 export * from './accountRepository';
 export * from './cardRepository';
 export * from './documentRepository';
+export * from './loginRepository';
 export * from './reminderRepository';
 export { NotFoundError } from './shared';
 export * from './tagRepository';
@@ -19,6 +21,7 @@ export function repositories() {
     accounts: createAccountRepository(db),
     cards: createCardRepository(db),
     documents: createDocumentRepository(db),
+    logins: createLoginRepository(db),
     reminders: createReminderRepository(db),
     tags: createTagRepository(db),
   };

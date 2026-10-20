@@ -559,7 +559,7 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 - [x] A — Home revamp: summary ring, quick actions, cards row, needs-attention list, document type tiles
 - [x] B — Debit cards + PINs: "What are you adding?" step; card PIN (debit: ATM PIN) and linked bank account; bank accounts (number, IFSC, branch, UPI, customer / net-banking ID, MPIN, UPI PIN) with list, detail, edit, Home section, search; PINs need biometrics on every reveal/copy (`confirmEveryTime`), never in lists or search; backup format v2 (reads v1)
-- [ ] C — Password manager ("Logins")
+- [x] C — Password manager: logins (site, address, username, password, category, hidden notes) with list + filters, detail, edit, Home section, add-sheet option, scoped search; generator (CSPRNG, no look-alikes, length 12–32, numbers/symbols); strength meter; weak / reused / over-a-year flags computed in the repository; biometrics on every reveal, copy and edit; backup format v3
 - [ ] D — Card extras: benefits notes, spend milestones, lost-card helplines
 - [ ] E — Your card's photo as its design
 - [ ] F — Document bundles, masked sharing, renewal checklists

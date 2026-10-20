@@ -5,6 +5,7 @@ import type { NewCardInput } from '@/interfaces';
 import { createAccountRepository } from '@/services/repositories/accountRepository';
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
+import { createLoginRepository } from '@/services/repositories/loginRepository';
 import { createReminderRepository } from '@/services/repositories/reminderRepository';
 import { createTagRepository } from '@/services/repositories/tagRepository';
 
@@ -314,5 +315,55 @@ describe('account repository', () => {
     accounts.remove(account.id);
     expect(accounts.list()).toHaveLength(0);
     expect(cards.get(card.id)?.accountId).toBeNull();
+  });
+});
+
+describe('login repository', () => {
+  const netflix = {
+    title: 'Netflix',
+    url: 'netflix.com',
+    username: 'me@example.com',
+    password: 'Correct-Horse-9-Battery',
+    category: 'other' as const,
+    notes: 'Recovery: 1234-5678',
+  };
+
+  it('keeps passwords and notes out of summaries', () => {
+    const logins = createLoginRepository(testDb.db);
+    const login = logins.create(netflix);
+    expect(login).toMatchObject({ title: 'Netflix', username: 'me@example.com', hasNotes: true });
+    const listed = JSON.stringify(logins.list());
+    expect(listed).not.toContain('Correct-Horse');
+    expect(listed).not.toContain('1234-5678');
+    expect(logins.getSecret(login.id)).toEqual({
+      password: 'Correct-Horse-9-Battery',
+      notes: 'Recovery: 1234-5678',
+    });
+  });
+
+  it('flags weak and reused passwords', () => {
+    const logins = createLoginRepository(testDb.db);
+    const a = logins.create(netflix);
+    const b = logins.create({ ...netflix, title: 'Prime' });
+    const c = logins.create({ ...netflix, title: 'Wifi', password: 'password1' });
+    const health = logins.health();
+    expect(health[a.id]).toEqual({ weak: false, reused: true });
+    expect(health[b.id]).toEqual({ weak: false, reused: true });
+    expect(health[c.id]).toEqual({ weak: true, reused: false });
+  });
+
+  it('moves passwordChangedAt only when the password really changes', async () => {
+    const logins = createLoginRepository(testDb.db);
+    const login = logins.create(netflix);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(
+      logins.update(login.id, { password: netflix.password, title: 'Netflix India' }),
+    ).toMatchObject({ title: 'Netflix India', passwordChangedAt: login.passwordChangedAt });
+    const changed = logins.update(login.id, { password: 'Another-Strong-Pass-42' });
+    expect(changed.passwordChangedAt > login.passwordChangedAt).toBe(true);
+    expect(() => logins.update(login.id, { password: '' })).toThrow('Password is required.');
+
+    logins.remove(login.id);
+    expect(logins.list()).toHaveLength(0);
   });
 });

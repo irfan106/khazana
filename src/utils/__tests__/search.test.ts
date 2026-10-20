@@ -1,4 +1,4 @@
-import type { BankAccountSummary, CardSummary, DocumentRecord } from '@/interfaces';
+import type { BankAccountSummary, CardSummary, DocumentRecord, LoginSummary } from '@/interfaces';
 
 import { isStorableSearch, searchVault, splitMatch } from '../search';
 
@@ -76,6 +76,7 @@ describe('searchVault', () => {
       accounts: [],
       cards: [],
       documents: [],
+      logins: [],
     });
   });
 });
@@ -121,5 +122,27 @@ describe('searchVault accounts', () => {
     expect(searchVault('salary', [], [], [account]).accounts[0]!.context).toBe(
       'State Bank of India · Salary · •••• 4567',
     );
+  });
+});
+
+describe('searchVault logins', () => {
+  const login: LoginSummary = {
+    ...base,
+    id: 'l',
+    title: 'Netflix',
+    url: 'https://www.netflix.com',
+    username: 'me@example.com',
+    category: 'other',
+    hasNotes: false,
+    passwordChangedAt: '',
+    isFavorite: false,
+    sortOrder: 1,
+  };
+
+  it('matches site, address and username', () => {
+    for (const query of ['netf', 'netflix.com', 'me@ex']) {
+      expect(searchVault(query, [], [], [], [login]).logins).toHaveLength(1);
+    }
+    expect(searchVault('netflix', [], [], [], [login]).logins[0]!.context).toBe('me@example.com');
   });
 });

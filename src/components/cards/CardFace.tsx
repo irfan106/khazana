@@ -13,6 +13,9 @@ import { NetworkLogo } from './NetworkLogo';
 
 export const CARD_ASPECT_RATIO = 1.586; // ISO/IEC 7810 ID-1
 
+/** Below this the printed type is too small to read, so mini cards skip it. */
+const KIND_MIN_WIDTH = 200;
+
 const KIND_PRINT: Record<CardKind, string> = {
   credit: 'CREDIT',
   debit: 'DEBIT',
@@ -84,7 +87,7 @@ export const CardFace = memo(function CardFace({ data, theme, width, tilt, style
         </Text>
         <NetworkLogo network={data.network} size={22 * scale} color={fg} />
       </View>
-      {data.kind && (
+      {data.kind && width >= KIND_MIN_WIDTH && (
         <Text
           variant="caption"
           numberOfLines={1}

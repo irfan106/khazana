@@ -6,6 +6,7 @@ import Animated from 'react-native-reanimated';
 
 import { AccountList } from '@/components/accounts';
 import { EmptyState, TAB_BAR_CLEARANCE } from '@/components/common';
+import { LoginList } from '@/components/logins';
 import {
   AttentionList,
   CardsRow,
@@ -19,6 +20,7 @@ import { GlassSurface, IconButton, riseIn, Screen, Text } from '@/design-system'
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
+import { useLoginHealth, useLogins } from '@/hooks/useLogins';
 import type { DocumentType } from '@/interfaces';
 import { type AttentionItem, attentionItems, EXPIRY_WINDOW_DAYS } from '@/utils/attention';
 import { expiryStatus } from '@/utils/dates';
@@ -35,6 +37,7 @@ function greeting(date = new Date()): string {
 const ATTENTION_LIMIT = 4;
 const CARDS_ON_HOME = 10;
 const ACCOUNTS_ON_HOME = 3;
+const LOGINS_ON_HOME = 3;
 
 const enter = (index: number) => riseIn(index, { stagger: 70 });
 
@@ -42,13 +45,16 @@ export default function HomeScreen() {
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
   const { data: accounts = [] } = useAccounts();
+  const { data: logins = [] } = useLogins();
+  const { data: loginHealth = {} } = useLoginHealth();
   const [title] = useState(() => greeting());
   const [now] = useState(() => new Date());
   const [showAllAttention, setShowAllAttention] = useState(false);
 
   const totalLimit = cards.reduce((sum, card) => sum + (card.creditLimit ?? 0), 0);
   const totalUsed = cards.reduce((sum, card) => sum + (card.outstanding ?? 0), 0);
-  const isEmpty = cards.length === 0 && documents.length === 0 && accounts.length === 0;
+  const isEmpty =
+    cards.length === 0 && documents.length === 0 && accounts.length === 0 && logins.length === 0;
 
   const attention = useMemo(() => attentionItems(cards, documents, now), [cards, documents, now]);
   const urgentSoon = attention.some((item) => item.days >= 0 && item.days <= 7);
@@ -177,8 +183,28 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          {attention.length > 0 && (
+          {logins.length > 0 && (
             <Animated.View entering={enter(5)}>
+              <HomeSection
+                title="Passwords"
+                count={logins.length > LOGINS_ON_HOME ? logins.length : undefined}
+                onSeeAll={() => router.push('/logins')}
+              >
+                <LoginList
+                  logins={[...logins]
+                    .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
+                    .slice(0, LOGINS_ON_HOME)}
+                  health={loginHealth}
+                  onOpen={(login) =>
+                    router.push({ pathname: '/logins/[id]', params: { id: login.id } })
+                  }
+                />
+              </HomeSection>
+            </Animated.View>
+          )}
+
+          {attention.length > 0 && (
+            <Animated.View entering={enter(6)}>
               <HomeSection
                 title="Needs attention"
                 count={attention.length}
@@ -198,7 +224,7 @@ export default function HomeScreen() {
           )}
 
           {documentTypes.length > 0 && (
-            <Animated.View entering={enter(6)}>
+            <Animated.View entering={enter(7)}>
               <HomeSection title="Documents" onSeeAll={() => router.navigate('/documents')}>
                 <DocumentTypeTiles types={documentTypes} onOpen={openDocumentType} />
               </HomeSection>

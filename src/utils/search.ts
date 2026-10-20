@@ -1,8 +1,9 @@
 import { DOCUMENT_TYPES } from '@/constants/documentTypes';
-import type { BankAccountSummary, CardSummary, DocumentRecord } from '@/interfaces';
+import type { BankAccountSummary, CardSummary, DocumentRecord, LoginSummary } from '@/interfaces';
 
 import { ACCOUNT_TYPE_LABELS } from './bankAccount';
 import { NETWORK_LABELS } from './cardNetwork';
+import { hostOf, LOGIN_CATEGORY_LABELS } from './passwords';
 
 export interface SearchHit<T> {
   item: T;
@@ -15,6 +16,7 @@ export interface SearchResults {
   accounts: SearchHit<BankAccountSummary>[];
   cards: SearchHit<CardSummary>[];
   documents: SearchHit<DocumentRecord>[];
+  logins: SearchHit<LoginSummary>[];
 }
 
 const normalise = (value: string) => value.toLocaleLowerCase().trim();
@@ -52,9 +54,10 @@ export function searchVault(
   cards: CardSummary[],
   documents: DocumentRecord[],
   accounts: BankAccountSummary[] = [],
+  logins: LoginSummary[] = [],
 ): SearchResults {
   const query = normalise(rawQuery);
-  if (query.length === 0) return { accounts: [], cards: [], documents: [] };
+  if (query.length === 0) return { accounts: [], cards: [], documents: [], logins: [] };
 
   const cardHits = cards.flatMap((card) => {
     const { score, context } = best(
@@ -105,11 +108,24 @@ export function searchVault(
     return [{ item: account, score, context: plain ? subtitle : context }];
   });
 
+  // Site, address and username only — never passwords or notes.
+  const loginHits = logins.flatMap((login) => {
+    const host = hostOf(login.url);
+    const { score, context } = best(
+      [login.title, host, login.username, LOGIN_CATEGORY_LABELS[login.category]],
+      query,
+    );
+    if (score === 0) return [];
+    const subtitle = login.username || host || LOGIN_CATEGORY_LABELS[login.category];
+    return [{ item: login, score, context: context === login.title ? subtitle : context }];
+  });
+
   const byScore = <T>(a: SearchHit<T>, b: SearchHit<T>) => b.score - a.score;
   return {
     accounts: accountHits.sort(byScore),
     cards: cardHits.sort(byScore),
     documents: documentHits.sort(byScore),
+    logins: loginHits.sort(byScore),
   };
 }
 

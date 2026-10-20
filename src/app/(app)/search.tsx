@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BankAvatar } from '@/components/accounts';
 import { CardFace, themeOf, toFaceData } from '@/components/cards';
 import { DocumentTypeIcon } from '@/components/documents';
+import { LoginAvatar } from '@/components/logins';
 import {
   Chip,
   fadeIn,
@@ -23,50 +24,56 @@ import {
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
+import { useLogins } from '@/hooks/useLogins';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { searchVault, splitMatch } from '@/utils/search';
 
-export type SearchScope = 'cards' | 'documents';
+export type SearchScope = 'cards' | 'documents' | 'logins';
 
 const PLACEHOLDERS: Record<SearchScope | 'all', string> = {
-  all: 'Cards, accounts, documents…',
+  all: 'Cards, accounts, documents, passwords…',
   cards: 'Search cards — bank, name, last 4…',
   documents: 'Search documents — type, name, number…',
+  logins: 'Search passwords — site or username…',
 };
 
 /**
- * Search modal: one field, results grouped into Cards and Documents. Opened from the
- * Cards or Docs tab with a `scope`, it searches only that kind.
+ * Search modal: one field, results grouped by kind. Opened from the Cards, Docs or
+ * Passwords screen with a `scope`, it searches only that kind.
  */
 export default function SearchScreen() {
   const { scope } = useLocalSearchParams<{ scope?: SearchScope }>();
-  const showCards = scope !== 'documents';
-  const showDocuments = scope !== 'cards';
+  const showCards = !scope || scope === 'cards';
+  const showDocuments = !scope || scope === 'documents';
+  const showLogins = !scope || scope === 'logins';
   const insets = useSafeAreaInsets();
   const { colors, typography, radius } = useTheme();
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
   const { data: accounts = [] } = useAccounts();
+  const { data: logins = [] } = useLogins();
   const recent = useSettingsStore((state) => state.recentSearches);
   const addRecent = useSettingsStore((state) => state.addRecentSearch);
   const clearRecent = useSettingsStore((state) => state.clearRecentSearches);
   const [query, setQuery] = useState('');
 
   const results = useMemo(() => {
-    const found = searchVault(query, cards, documents, accounts);
+    const found = searchVault(query, cards, documents, accounts, logins);
     return {
       // Accounts show only in the app-wide search.
       accounts: scope ? [] : found.accounts,
       cards: showCards ? found.cards : [],
       documents: showDocuments ? found.documents : [],
+      logins: showLogins ? found.logins : [],
     };
-  }, [query, cards, documents, accounts, scope, showCards, showDocuments]);
+  }, [query, cards, documents, accounts, logins, scope, showCards, showDocuments, showLogins]);
   const hasQuery = query.trim().length > 0;
   const nothing =
     hasQuery &&
     results.cards.length === 0 &&
     results.documents.length === 0 &&
-    results.accounts.length === 0;
+    results.accounts.length === 0 &&
+    results.logins.length === 0;
 
   const open = (go: () => void) => {
     addRecent(query);
@@ -157,7 +164,9 @@ export default function SearchScreen() {
                 ? 'Try a bank, card name, network or the last 4 digits.'
                 : scope === 'documents'
                   ? 'Try a document type, title, name or number.'
-                  : 'Try a bank, card name, document type or the last 4 digits.'}
+                  : scope === 'logins'
+                    ? 'Try a site, app or username.'
+                    : 'Try a bank, card name, document type or the last 4 digits.'}
             </Text>
           </Animated.View>
         ) : (
@@ -226,6 +235,29 @@ export default function SearchScreen() {
                       onPress={() =>
                         open(() =>
                           router.replace({ pathname: '/documents/[id]', params: { id: item.id } }),
+                        )
+                      }
+                    />
+                  ))}
+                </GlassSurface>
+              </Animated.View>
+            )}
+            {results.logins.length > 0 && (
+              <Animated.View entering={riseIn(3)} style={styles.section}>
+                <Text variant="overline" color="inkMuted" uppercase>
+                  Passwords
+                </Text>
+                <GlassSurface style={styles.panel}>
+                  {results.logins.map(({ item, context }) => (
+                    <ResultRow
+                      key={item.id}
+                      leading={<LoginAvatar title={item.title} />}
+                      title={item.title}
+                      subtitle={context}
+                      query={query}
+                      onPress={() =>
+                        open(() =>
+                          router.replace({ pathname: '/logins/[id]', params: { id: item.id } }),
                         )
                       }
                     />

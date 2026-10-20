@@ -15,6 +15,13 @@
       "when": 1792512898736,
       "tag": "0001_debit_and_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1792515140510,
+      "tag": "0002_logins",
+      "breakpoints": true
     }
   ]
 }

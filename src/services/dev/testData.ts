@@ -6,6 +6,7 @@ import type { CardKind, CardNetwork, DocumentFileRole, DocumentType } from '@/in
 import { verhoeffCheckDigit } from '@/utils/verhoeff';
 import { accountFormSchema, emptyAccountForm, toAccountInput } from '@/validation/accountSchema';
 import { cardFormSchema, toNewCardInput } from '@/validation/cardSchema';
+import { loginFormSchema, toLoginInput } from '@/validation/loginSchema';
 import {
   documentFormSchema,
   emptyDocumentForm,
@@ -30,6 +31,7 @@ export interface SeedProgress {
 
 export interface SeedCounts {
   accounts: number;
+  logins: number;
   cards: number;
   documents: number;
   files: number;
@@ -198,6 +200,55 @@ function accountValues(index: number, random: Random) {
     mpin: index % 3 === 2 ? '' : digits(random, index % 2 ? 4 : 6),
     upiPin: index % 2 === 0 ? digits(random, 6) : '',
     notes: TEST_DATA_MARK,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Logins
+
+const LOGIN_SEEDS = [
+  { title: 'Netflix', url: 'netflix.com', username: 'irfan@example.com', category: 'other' },
+  { title: 'Gmail', url: 'mail.google.com', username: 'irfan@example.com', category: 'email' },
+  {
+    title: 'HDFC NetBanking',
+    url: 'netbanking.hdfcbank.com',
+    username: '87654321',
+    category: 'banking',
+  },
+  {
+    title: 'Amazon',
+    url: 'https://www.amazon.in',
+    username: '+91 98765 43210',
+    category: 'shopping',
+  },
+  { title: 'Instagram', url: 'instagram.com', username: '@irfan', category: 'social' },
+  { title: 'Office VPN', url: '', username: 'mirfan', category: 'work' },
+  { title: 'Swiggy', url: 'swiggy.com', username: '', category: 'shopping' },
+  { title: 'Wi-Fi at home', url: '', username: '', category: 'other' },
+  { title: 'Zerodha Kite', url: 'kite.zerodha.com', username: 'AB1234', category: 'banking' },
+  { title: 'LinkedIn', url: 'linkedin.com', username: 'irfan@example.com', category: 'social' },
+] as const;
+
+function loginValues(index: number, random: Random) {
+  const seed = LOGIN_SEEDS[index % LOGIN_SEEDS.length]!;
+  // Two share a password, one is weak, the rest are strong.
+  const password =
+    index === 3 || index === 6
+      ? 'Shared-Password-2024'
+      : index === 7
+        ? 'password1'
+        : letters(random, 6, 'abcdefghijkmnopqrstuvwxyz') +
+          digits(random, 4) +
+          '#' +
+          letters(random, 6);
+  return {
+    title: seed.title,
+    url: seed.url,
+    username: seed.username,
+    password,
+    category: seed.category,
+    notes:
+      index % 3 === 0 ? `${TEST_DATA_MARK}\nRecovery code: ${digits(random, 8)}` : TEST_DATA_MARK,
   };
 }
 
@@ -453,7 +504,7 @@ export async function addTestData(
   const repos = repositories();
   const random = prng(Date.now());
   const total = counts.cards + counts.documents;
-  const result: SeedCounts = { accounts: 0, cards: 0, documents: 0, files: 0 };
+  const result: SeedCounts = { accounts: 0, logins: 0, cards: 0, documents: 0, files: 0 };
 
   // A handful of accounts, so debit cards have something to link to.
   const accountIds: string[] = [];
@@ -465,6 +516,16 @@ export async function addTestData(
     }
     accountIds.push(repos.accounts.create(toAccountInput(parsed.data)).id);
     result.accounts++;
+  }
+
+  const loginCount = counts.cards > 0 ? LOGIN_SEEDS.length : 0;
+  for (let index = 0; index < loginCount; index++) {
+    const parsed = loginFormSchema.safeParse(loginValues(index, random));
+    if (!parsed.success) {
+      throw new Error(`Test login ${index + 1}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
+    }
+    repos.logins.create({ ...toLoginInput(parsed.data), isFavorite: index < 2 });
+    result.logins++;
   }
 
   for (let index = 0; index < counts.cards; index++) {
@@ -514,7 +575,12 @@ export async function addTestData(
 }
 
 /** Removes only records created by `addTestData` (matched by the notes tag). */
-export function removeTestData(): { accounts: number; cards: number; documents: number } {
+export function removeTestData(): {
+  accounts: number;
+  logins: number;
+  cards: number;
+  documents: number;
+} {
   assertDev();
   const repos = repositories();
   const isTest = (notes: string | null) => notes?.startsWith(TEST_DATA_MARK) ?? false;
@@ -524,5 +590,15 @@ export function removeTestData(): { accounts: number; cards: number; documents: 
   for (const document of documents) removeDocument(document.id);
   const accounts = repos.accounts.list().filter((account) => isTest(account.notes));
   for (const account of accounts) repos.accounts.remove(account.id);
-  return { accounts: accounts.length, cards: cards.length, documents: documents.length };
+  // Login notes are secret, so they're read one by one (dev only).
+  const logins = repos.logins
+    .list()
+    .filter((login) => login.hasNotes && isTest(repos.logins.getSecret(login.id).notes));
+  for (const login of logins) repos.logins.remove(login.id);
+  return {
+    accounts: accounts.length,
+    logins: logins.length,
+    cards: cards.length,
+    documents: documents.length,
+  };
 }

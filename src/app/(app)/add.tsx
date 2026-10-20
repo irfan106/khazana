@@ -3,6 +3,7 @@ import {
   ChevronRight,
   CreditCard,
   FileText,
+  KeyRound,
   Landmark,
   type LucideIcon,
   X,
@@ -59,6 +60,13 @@ export default function AddScreen() {
         />
         <Option
           index={3}
+          icon={KeyRound}
+          title="Password"
+          subtitle="Sign-ins for apps and websites"
+          onPress={() => router.replace('/logins/new')}
+        />
+        <Option
+          index={4}
           icon={FileText}
           title="Document"
           subtitle="Aadhaar, PAN, passport, licence…"

@@ -6,15 +6,16 @@ import {
   documentFiles,
   documents,
   entityTags,
+  logins,
   reminders,
   tags,
 } from '../db/schema';
 import type { AppDatabase } from '../db/types';
 
 /** Bump when the bundle shape changes; `parseBundle` must keep reading older versions. */
-export const BUNDLE_SCHEMA_VERSION = 2;
+export const BUNDLE_SCHEMA_VERSION = 3;
 
-// v2: bank accounts, card PIN + linked account.
+// v2: bank accounts, card PIN + linked account. v3: logins.
 
 const iso = z.string().min(1);
 const nullableText = z.string().nullable();
@@ -76,6 +77,22 @@ const accountSchema = z.object({
   isFavorite: z.boolean(),
   sortOrder: z.number(),
   notes: nullableText,
+  createdAt: iso,
+  updatedAt: iso,
+  archivedAt: nullableText,
+});
+
+const loginSchema = z.object({
+  id: z.string().min(1),
+  title: z.string(),
+  url: nullableText,
+  username: nullableText,
+  password: z.string().min(1),
+  category: z.enum(['banking', 'email', 'social', 'shopping', 'work', 'other']),
+  notes: nullableText,
+  passwordChangedAt: iso,
+  isFavorite: z.boolean(),
+  sortOrder: z.number(),
   createdAt: iso,
   updatedAt: iso,
   archivedAt: nullableText,
@@ -149,9 +166,10 @@ const entityTagSchema = z.object({
 });
 
 export const bundleSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(BUNDLE_SCHEMA_VERSION)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(BUNDLE_SCHEMA_VERSION)]),
   exportedAt: iso,
   accounts: z.array(accountSchema).default([]),
+  logins: z.array(loginSchema).default([]),
   cards: z.array(cardSchema),
   documents: z.array(documentSchema),
   files: z.array(fileSchema),
@@ -165,6 +183,7 @@ export type BundleFile = BackupBundle['files'][number];
 
 export interface BundleCounts {
   accounts: number;
+  logins: number;
   cards: number;
   documents: number;
   files: number;
@@ -172,6 +191,7 @@ export interface BundleCounts {
 
 export const countBundle = (bundle: BackupBundle): BundleCounts => ({
   accounts: bundle.accounts.length,
+  logins: bundle.logins.length,
   cards: bundle.cards.length,
   documents: bundle.documents.length,
   files: bundle.files.length,
@@ -202,6 +222,7 @@ export async function collectBundle(
     schemaVersion: BUNDLE_SCHEMA_VERSION,
     exportedAt: now.toISOString(),
     accounts: db.select().from(bankAccounts).all(),
+    logins: db.select().from(logins).all(),
     cards: db.select().from(cards).all(),
     documents: db.select().from(documents).all(),
     files,
@@ -239,7 +260,7 @@ export function applyBundle(
   mode: ImportMode,
   io: Pick<BundleFileIO, 'write' | 'deleteAll'>,
 ): BundleCounts {
-  const added: BundleCounts = { accounts: 0, cards: 0, documents: 0, files: 0 };
+  const added: BundleCounts = { accounts: 0, logins: 0, cards: 0, documents: 0, files: 0 };
   const filesToWrite: BundleFile[] = [];
 
   db.transaction((tx) => {
@@ -251,10 +272,12 @@ export function applyBundle(
       tx.delete(documents).run();
       tx.delete(cards).run();
       tx.delete(bankAccounts).run();
+      tx.delete(logins).run();
     }
 
     const existing = (rows: { id: string }[]) => new Set(rows.map((row) => row.id));
     const accountIds = existing(tx.select({ id: bankAccounts.id }).from(bankAccounts).all());
+    const loginIds = existing(tx.select({ id: logins.id }).from(logins).all());
     const cardIds = existing(tx.select({ id: cards.id }).from(cards).all());
     const documentIds = existing(tx.select({ id: documents.id }).from(documents).all());
     const fileIds = existing(tx.select({ id: documentFiles.id }).from(documentFiles).all());
@@ -268,6 +291,12 @@ export function applyBundle(
       tx.insert(bankAccounts).values(account).run();
       accountIds.add(account.id);
       added.accounts += 1;
+    }
+
+    for (const login of bundle.logins) {
+      if (loginIds.has(login.id)) continue;
+      tx.insert(logins).values(login).run();
+      added.logins += 1;
     }
 
     for (const card of bundle.cards) {

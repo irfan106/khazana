@@ -25,6 +25,10 @@ export default function AppLayout() {
       <Stack.Screen name="accounts/new" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="accounts/[id]/index" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="accounts/[id]/edit" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="logins/index" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="logins/new" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="logins/[id]/index" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="logins/[id]/edit" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="search" options={{ animation: 'fade_from_bottom' }} />
       <Stack.Screen name="reminders" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="settings/backup" options={{ animation: 'slide_from_right' }} />
