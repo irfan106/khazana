@@ -9,6 +9,7 @@ jest.mock('../../storage/tempFiles', () => ({
 }));
 jest.mock('../../repositories', () => ({
   repositories: () => ({
+    accounts: { create: jest.fn(() => ({ id: `acc${Math.random()}` })) },
     cards: { create: jest.fn() },
     documents: { create: jest.fn((input: { title: string }) => ({ id: 'doc', ...input })) },
   }),
@@ -17,6 +18,7 @@ jest.mock('../../repositories', () => ({
 describe('addTestData', () => {
   it('generates 50 valid cards and 50 valid documents', async () => {
     await expect(addTestData({ cards: 50, documents: 50 })).resolves.toEqual({
+      accounts: 6,
       cards: 50,
       documents: 50,
       files: expect.any(Number),

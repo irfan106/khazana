@@ -1,4 +1,14 @@
-import { Copy, Eye, EyeOff, Pencil, Share2, Snowflake, Trash2 } from 'lucide-react-native';
+import {
+  ChevronRight,
+  Copy,
+  Eye,
+  EyeOff,
+  Landmark,
+  Pencil,
+  Share2,
+  Snowflake,
+  Trash2,
+} from 'lucide-react-native';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -15,7 +25,8 @@ import {
   useTheme,
   useToast,
 } from '@/design-system';
-import { useCardMutations, useCardSecret } from '@/hooks/useCards';
+import { useAccount } from '@/hooks/useAccounts';
+import { useCardMutations, useCardPin, useCardSecret } from '@/hooks/useCards';
 import { useSecureCopy } from '@/hooks/useSecureCopy';
 import type { CardSecret, CardSummary } from '@/interfaces';
 import { formatCardNumber, maskCardNumber, NETWORK_LABELS } from '@/utils/cardNetwork';
@@ -30,9 +41,17 @@ interface CardDetailSheetProps {
   visible: boolean;
   onClose: () => void;
   onEdit: (card: CardSummary) => void;
+  onOpenAccount: (accountId: string) => void;
 }
 
 const REVEAL_SECONDS = 20;
+
+const KIND_LABELS = {
+  credit: 'Credit card',
+  debit: 'Debit card',
+  prepaid: 'Prepaid card',
+  forex: 'Forex card',
+} as const;
 
 type ShareField = 'number' | 'name' | 'expiry' | 'cvv';
 
@@ -40,14 +59,23 @@ type ShareField = 'number' | 'name' | 'expiry' | 'cvv';
  * Card details (reference screen 3): balance, limit, info with reveal/copy, share, manage.
  * Parent remounts this per opening (via `key`) so revealed values never carry over.
  */
-export function CardDetailSheet({ card, visible, onClose, onEdit }: CardDetailSheetProps) {
+export function CardDetailSheet({
+  card,
+  visible,
+  onClose,
+  onEdit,
+  onOpenAccount,
+}: CardDetailSheetProps) {
   const { colors, haptics } = useTheme();
   const toast = useToast();
   const getSecret = useCardSecret();
+  const getPin = useCardPin();
+  const account = useAccount(card?.accountId ?? undefined);
   const secureCopy = useSecureCopy();
   const { update, remove } = useCardMutations();
 
   const [secret, setSecret] = useState<CardSecret | null>(null);
+  const [pin, setPin] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
   const [shareFields, setShareFields] = useState<ShareField[]>(['number', 'name', 'expiry']);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -58,6 +86,12 @@ export function CardDetailSheet({ card, visible, onClose, onEdit }: CardDetailSh
     const timer = setTimeout(() => setSecret(null), REVEAL_SECONDS * 1000);
     return () => clearTimeout(timer);
   }, [secret]);
+
+  useEffect(() => {
+    if (!pin) return;
+    const timer = setTimeout(() => setPin(null), REVEAL_SECONDS * 1000);
+    return () => clearTimeout(timer);
+  }, [pin]);
 
   if (!card) return null;
 
@@ -83,6 +117,26 @@ export function CardDetailSheet({ card, visible, onClose, onEdit }: CardDetailSh
       haptics.impact('light');
       setSecret(value);
     }
+  };
+
+  const pinLabel = card.kind === 'debit' ? 'ATM PIN' : 'Card PIN';
+
+  // The PIN asks for biometrics every time, even right after showing the number.
+  const togglePin = async () => {
+    if (pin) {
+      setPin(null);
+      return;
+    }
+    const value = await getPin(card.id, `Show ${pinLabel}`);
+    if (value == null) return toast.show({ message: 'Not verified.', tone: 'error' });
+    haptics.impact('light');
+    setPin(value);
+  };
+
+  const copyPin = async () => {
+    const value = pin ?? (await getPin(card.id, `Copy ${pinLabel}`));
+    if (value == null) return toast.show({ message: 'Not verified.', tone: 'error' });
+    if (value) await secureCopy(value, pinLabel);
   };
 
   const copy = async (field: 'number' | 'cvv') => {
@@ -144,10 +198,18 @@ export function CardDetailSheet({ card, visible, onClose, onEdit }: CardDetailSh
           <View style={styles.balanceRow}>
             <View style={styles.flex}>
               <Text variant="label" color="inkMuted">
-                {hasLimit ? 'Available balance' : 'Outstanding'}
+                {hasLimit
+                  ? 'Available balance'
+                  : card.kind === 'credit'
+                    ? 'Outstanding'
+                    : KIND_LABELS[card.kind]}
               </Text>
               <Text variant="figure" tabular numberOfLines={1} adjustsFontSizeToFit>
-                {hasLimit ? formatMoney(available!) : formatMoney(used)}
+                {hasLimit
+                  ? formatMoney(available!)
+                  : card.kind === 'credit'
+                    ? formatMoney(used)
+                    : (account?.nickname ?? card.issuer)}
               </Text>
             </View>
             <CardFace data={toFaceData(card)} theme={themeOf(card)} width={104} />
@@ -222,6 +284,22 @@ export function CardDetailSheet({ card, visible, onClose, onEdit }: CardDetailSh
               </InfoRow>
             </>
           ) : null}
+          {card.hasPin && (
+            <>
+              <Divider />
+              <InfoRow label={pinLabel}>
+                <Text tabular style={styles.value}>
+                  {pin ?? '••••'}
+                </Text>
+                <IconAction
+                  label={pin ? `Hide ${pinLabel}` : `Show ${pinLabel}`}
+                  icon={pin ? EyeOff : Eye}
+                  onPress={togglePin}
+                />
+                <IconAction label={`Copy ${pinLabel}`} icon={Copy} onPress={copyPin} />
+              </InfoRow>
+            </>
+          )}
           {(card.statementDay || card.dueDay) && (
             <>
               <Divider />
@@ -241,6 +319,29 @@ export function CardDetailSheet({ card, visible, onClose, onEdit }: CardDetailSh
             </>
           )}
         </Panel>
+
+        {account && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Linked account, ${account.nickname}`}
+            onPress={() => onOpenAccount(account.id)}
+          >
+            <Panel>
+              <View style={styles.spaceBetween}>
+                <View style={styles.inline}>
+                  <Landmark size={18} color={colors.primary} strokeWidth={1.7} />
+                  <View>
+                    <Text>{account.nickname}</Text>
+                    <Text variant="caption" color="inkMuted" tabular>
+                      Linked account · •••• {account.last4}
+                    </Text>
+                  </View>
+                </View>
+                <ChevronRight size={18} color={colors.inkSubtle} strokeWidth={1.7} />
+              </View>
+            </Panel>
+          </Pressable>
+        )}
 
         <Panel>
           <View style={styles.spaceBetween}>

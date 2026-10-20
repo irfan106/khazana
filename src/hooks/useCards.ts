@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
 import type { CardSecret, CardSummary, CardUpdate, NewCardInput } from '@/interfaces';
-import { confirmWithBiometrics, getBiometricCapability } from '@/services/auth';
+import { confirmEveryTime, confirmWithBiometrics, getBiometricCapability } from '@/services/auth';
 import { repositories } from '@/services/repositories';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -72,4 +72,12 @@ export function useCardSecret() {
     },
     [revealRequiresAuth],
   );
+}
+
+/** ATM / card PIN (null when not verified). Asks for biometrics every time, whatever the settings say. */
+export function useCardPin() {
+  return useCallback(async (id: string, reason: string): Promise<string | null> => {
+    if (!(await confirmEveryTime(reason))) return null;
+    return repositories().cards.getPin(id) ?? '';
+  }, []);
 }

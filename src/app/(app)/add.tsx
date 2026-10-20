@@ -1,5 +1,12 @@
 import { router } from 'expo-router';
-import { ChevronRight, CreditCard, FileText, type LucideIcon, X } from 'lucide-react-native';
+import {
+  ChevronRight,
+  CreditCard,
+  FileText,
+  Landmark,
+  type LucideIcon,
+  X,
+} from 'lucide-react-native';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -45,6 +52,13 @@ export default function AddScreen() {
         />
         <Option
           index={2}
+          icon={Landmark}
+          title="Bank account"
+          subtitle="Account number, IFSC, UPI, MPIN"
+          onPress={() => router.replace('/accounts/new')}
+        />
+        <Option
+          index={3}
           icon={FileText}
           title="Document"
           subtitle="Aadhaar, PAN, passport, licence…"

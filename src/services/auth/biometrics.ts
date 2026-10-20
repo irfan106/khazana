@@ -66,3 +66,13 @@ export async function confirmWithBiometrics(prompt: string): Promise<boolean> {
   });
   return result.success;
 }
+
+/**
+ * Stricter gate for PINs: always asks, whatever the reveal setting, falling back to
+ * the phone's screen lock. Passes without a prompt only when the phone has no lock.
+ */
+export async function confirmEveryTime(prompt: string): Promise<boolean> {
+  const level = await LocalAuthentication.getEnrolledLevelAsync();
+  if (level === LocalAuthentication.SecurityLevel.NONE) return true;
+  return confirmWithBiometrics(prompt);
+}

@@ -17,6 +17,10 @@ export const cards = sqliteTable(
     expMonth: integer('exp_month').notNull(),
     expYear: integer('exp_year').notNull(),
     cvv: text('cvv'),
+    /** ATM / card PIN. Revealed only after biometrics. */
+    pin: text('pin'),
+    /** Bank account a debit card draws from. */
+    accountId: text('account_id'),
     currency: text('currency').notNull().default('INR'),
     creditLimit: integer('credit_limit'),
     outstanding: integer('outstanding'),

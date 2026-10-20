@@ -4,18 +4,27 @@ import { memo } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle } from 'react-native-reanimated';
 
-import { type CardTheme, radius, Text } from '@/design-system';
+import { type CardTheme, fontFamily, radius, Text } from '@/design-system';
 import type { Tilt } from '@/hooks/useTilt';
-import type { CardNetwork } from '@/interfaces';
+import type { CardKind, CardNetwork } from '@/interfaces';
 import { formatCardNumber, maskCardNumber } from '@/utils/cardNetwork';
 
 import { NetworkLogo } from './NetworkLogo';
 
 export const CARD_ASPECT_RATIO = 1.586; // ISO/IEC 7810 ID-1
 
+const KIND_PRINT: Record<CardKind, string> = {
+  credit: 'CREDIT',
+  debit: 'DEBIT',
+  prepaid: 'PREPAID',
+  forex: 'FOREX',
+};
+
 export interface CardFaceData {
   issuer: string;
   network: CardNetwork;
+  /** Printed under the network logo, like on the real card. */
+  kind?: CardKind;
   last4: string;
   holderName?: string;
   /** "MM/YY". */
@@ -75,6 +84,25 @@ export const CardFace = memo(function CardFace({ data, theme, width, tilt, style
         </Text>
         <NetworkLogo network={data.network} size={22 * scale} color={fg} />
       </View>
+      {data.kind && (
+        <Text
+          variant="caption"
+          numberOfLines={1}
+          style={[
+            styles.kind,
+            {
+              color: fg,
+              top: 46 * scale,
+              right: 20 * scale,
+              fontSize: 9 * scale,
+              lineHeight: 12 * scale,
+              letterSpacing: 1.6 * scale,
+            },
+          ]}
+        >
+          {KIND_PRINT[data.kind]}
+        </Text>
+      )}
 
       <View style={[styles.row, { marginTop: 16 * scale }]}>
         <Chip scale={scale} />
@@ -189,6 +217,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   issuer: { flexShrink: 1, marginRight: 12 },
   contactless: { opacity: 0.85 },
+  kind: { position: 'absolute', opacity: 0.8, fontFamily: fontFamily.semiBold },
   bottom: { marginTop: 'auto' },
   meta: { opacity: 0.85, letterSpacing: 1, flexShrink: 1 },
   metaRight: { opacity: 0.85 },

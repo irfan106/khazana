@@ -1,4 +1,4 @@
-import type { CardSummary, DocumentRecord } from '@/interfaces';
+import type { BankAccountSummary, CardSummary, DocumentRecord } from '@/interfaces';
 
 import { isStorableSearch, searchVault, splitMatch } from '../search';
 
@@ -16,6 +16,8 @@ const card = (overrides: Partial<CardSummary>): CardSummary => ({
   expMonth: 9,
   expYear: 2032,
   hasCvv: true,
+  hasPin: false,
+  accountId: null,
   currency: 'INR',
   creditLimit: null,
   outstanding: null,
@@ -70,7 +72,11 @@ describe('searchVault', () => {
   });
 
   it('returns nothing for blank queries', () => {
-    expect(searchVault('  ', cards, [passport])).toEqual({ cards: [], documents: [] });
+    expect(searchVault('  ', cards, [passport])).toEqual({
+      accounts: [],
+      cards: [],
+      documents: [],
+    });
   });
 });
 
@@ -84,5 +90,36 @@ describe('search helpers', () => {
   it('splits around a case-insensitive match', () => {
     expect(splitMatch('HDFC Bank', 'bank')).toEqual(['HDFC ', 'Bank', '']);
     expect(splitMatch('HDFC Bank', 'axis')).toBeNull();
+  });
+});
+
+describe('searchVault accounts', () => {
+  const account: BankAccountSummary = {
+    ...base,
+    id: 'a',
+    bank: 'State Bank of India',
+    nickname: 'Salary account',
+    holderName: 'A KUMAR',
+    accountType: 'salary',
+    last4: '4567',
+    ifsc: 'SBIN0004567',
+    branch: null,
+    upiId: 'akumar@oksbi',
+    hasCustomerId: true,
+    hasNetBankingId: false,
+    hasMpin: true,
+    hasUpiPin: false,
+    isFavorite: false,
+    sortOrder: 1,
+    notes: null,
+  };
+
+  it('matches bank, nickname, last 4 and UPI ID', () => {
+    for (const query of ['state', 'salary', '4567', 'akumar']) {
+      expect(searchVault(query, [], [], [account]).accounts).toHaveLength(1);
+    }
+    expect(searchVault('salary', [], [], [account]).accounts[0]!.context).toBe(
+      'State Bank of India · Salary · •••• 4567',
+    );
   });
 });

@@ -17,6 +17,8 @@ const summaryColumns = {
   expMonth: cards.expMonth,
   expYear: cards.expYear,
   hasCvv: sql<number>`(${cards.cvv} IS NOT NULL)`,
+  hasPin: sql<number>`(${cards.pin} IS NOT NULL)`,
+  accountId: cards.accountId,
   currency: cards.currency,
   creditLimit: cards.creditLimit,
   outstanding: cards.outstanding,
@@ -31,9 +33,24 @@ const summaryColumns = {
   updatedAt: cards.updatedAt,
 };
 
-type SummaryRow = Omit<CardSummary, 'hasCvv'> & { hasCvv: number | boolean };
+type SummaryRow = Omit<CardSummary, 'hasCvv' | 'hasPin'> & {
+  hasCvv: number | boolean;
+  hasPin: number | boolean;
+};
 
-const toSummary = (row: SummaryRow): CardSummary => ({ ...row, hasCvv: Boolean(row.hasCvv) });
+const toSummary = (row: SummaryRow): CardSummary => ({
+  ...row,
+  hasCvv: Boolean(row.hasCvv),
+  hasPin: Boolean(row.hasPin),
+});
+
+/** Card PINs are 4–6 digits. */
+function normalizePin(pin: string | null | undefined): string | null {
+  const value = pin?.trim() ?? '';
+  if (!value) return null;
+  if (!/^\d{4,6}$/.test(value)) throw new Error('PIN must be 4–6 digits.');
+  return value;
+}
 
 function normalizePan(pan: string): string {
   const digits = pan.replace(/\D/g, '');
@@ -91,6 +108,17 @@ export function createCardRepository(db: AppDatabase) {
       return row;
     },
 
+    /** ATM / card PIN. Call only after a fresh biometric check. */
+    getPin(id: string): string | null {
+      const row = db
+        .select({ pin: cards.pin })
+        .from(cards)
+        .where(and(eq(cards.id, id), active))
+        .get();
+      if (!row) throw new NotFoundError('Card', id);
+      return row.pin;
+    },
+
     create(input: NewCardInput): CardSummary {
       const pan = normalizePan(input.pan);
       assertExpiry(input.expMonth, input.expYear);
@@ -112,6 +140,8 @@ export function createCardRepository(db: AppDatabase) {
           pan,
           last4: pan.slice(-4),
           cvv: input.cvv?.trim() || null,
+          pin: normalizePin(input.pin),
+          accountId: input.accountId ?? null,
           expMonth: input.expMonth,
           expYear: input.expYear,
           currency: input.currency ?? 'INR',
@@ -134,7 +164,7 @@ export function createCardRepository(db: AppDatabase) {
 
     update(id: string, patch: CardUpdate): CardSummary {
       require(id);
-      const { pan, cvv, expMonth, expYear, ...rest } = definedOnly(patch);
+      const { pan, cvv, pin, expMonth, expYear, ...rest } = definedOnly(patch);
       const changes: Partial<typeof cards.$inferInsert> = { ...rest, updatedAt: nowIso() };
 
       if (pan !== undefined) {
@@ -142,6 +172,7 @@ export function createCardRepository(db: AppDatabase) {
         changes.last4 = changes.pan.slice(-4);
       }
       if (cvv !== undefined) changes.cvv = cvv?.trim() || null;
+      if (pin !== undefined) changes.pin = normalizePin(pin);
       if (expMonth !== undefined || expYear !== undefined) {
         const current = require(id);
         const month = expMonth ?? current.expMonth;

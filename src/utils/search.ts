@@ -1,6 +1,7 @@
 import { DOCUMENT_TYPES } from '@/constants/documentTypes';
-import type { CardSummary, DocumentRecord } from '@/interfaces';
+import type { BankAccountSummary, CardSummary, DocumentRecord } from '@/interfaces';
 
+import { ACCOUNT_TYPE_LABELS } from './bankAccount';
 import { NETWORK_LABELS } from './cardNetwork';
 
 export interface SearchHit<T> {
@@ -11,6 +12,7 @@ export interface SearchHit<T> {
 }
 
 export interface SearchResults {
+  accounts: SearchHit<BankAccountSummary>[];
   cards: SearchHit<CardSummary>[];
   documents: SearchHit<DocumentRecord>[];
 }
@@ -42,16 +44,17 @@ function best(fields: (string | null | undefined)[], query: string) {
 }
 
 /**
- * In-memory search over what the lists already hold (no full numbers: cards match
- * on last 4, documents on the last 4 of their number).
+ * In-memory search over what the lists already hold (no full numbers: cards and
+ * accounts match on last 4, documents on the last 4 of their number; never PINs or logins).
  */
 export function searchVault(
   rawQuery: string,
   cards: CardSummary[],
   documents: DocumentRecord[],
+  accounts: BankAccountSummary[] = [],
 ): SearchResults {
   const query = normalise(rawQuery);
-  if (query.length === 0) return { cards: [], documents: [] };
+  if (query.length === 0) return { accounts: [], cards: [], documents: [] };
 
   const cardHits = cards.flatMap((card) => {
     const { score, context } = best(
@@ -89,8 +92,25 @@ export function searchVault(
     ];
   });
 
+  const accountHits = accounts.flatMap((account) => {
+    const type = ACCOUNT_TYPE_LABELS[account.accountType];
+    const { score, context } = best(
+      [account.nickname, account.bank, account.last4, account.holderName, account.upiId, type],
+      query,
+    );
+    if (score === 0) return [];
+    const subtitle = `${account.bank} · ${type} · •••• ${account.last4}`;
+    // Bare type or last 4 says little on its own; show the full line instead.
+    const plain = [account.nickname, type, account.last4].includes(context);
+    return [{ item: account, score, context: plain ? subtitle : context }];
+  });
+
   const byScore = <T>(a: SearchHit<T>, b: SearchHit<T>) => b.score - a.score;
-  return { cards: cardHits.sort(byScore), documents: documentHits.sort(byScore) };
+  return {
+    accounts: accountHits.sort(byScore),
+    cards: cardHits.sort(byScore),
+    documents: documentHits.sort(byScore),
+  };
 }
 
 /** Recent searches never keep anything that looks like a number. */

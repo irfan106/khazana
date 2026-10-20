@@ -10,6 +10,7 @@ import {
   looksLikeBackup,
 } from '@/services/backup/format';
 import type { KdfParams } from '@/services/crypto';
+import { createAccountRepository } from '@/services/repositories/accountRepository';
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
 import { createReminderRepository } from '@/services/repositories/reminderRepository';
@@ -152,6 +153,7 @@ describe('backup bundle', () => {
 
     const targetIO = memoryIO();
     expect(applyBundle(target.db, parsed!, 'merge', targetIO)).toEqual({
+      accounts: 0,
       cards: 1,
       documents: 1,
       files: 1,
@@ -183,6 +185,7 @@ describe('backup bundle', () => {
     });
 
     expect(applyBundle(target.db, bundle, 'merge', io)).toEqual({
+      accounts: 0,
       cards: 0,
       documents: 0,
       files: 0,
@@ -217,5 +220,58 @@ describe('backup bundle', () => {
     expect(parseBundle({ ...bundle, cards: [{ ...bundle.cards[0], pan: 'abc' }] })).toBeNull();
     expect(parseBundle({ ...bundle, documents: [] })).toBeNull(); // orphan file
     expect(parseBundle('nope')).toBeNull();
+  });
+});
+
+describe('backup bundle v2', () => {
+  let source: ReturnType<typeof createTestDatabase>;
+  let target: ReturnType<typeof createTestDatabase>;
+  beforeEach(() => {
+    source = createTestDatabase();
+    target = createTestDatabase();
+  });
+  afterEach(() => {
+    source.close();
+    target.close();
+  });
+
+  it('round-trips bank accounts, card PINs and the account link', async () => {
+    const account = createAccountRepository(source.db).create({
+      bank: 'SBI',
+      accountType: 'savings',
+      accountNumber: '30012345678',
+      mpin: '1234',
+    });
+    const debit = createCardRepository(source.db).create({
+      ...card,
+      kind: 'debit',
+      pin: '4321',
+      accountId: account.id,
+    });
+    const bundle = await collectBundle(source.db, memoryIO());
+    const parsed = parseBundle(JSON.parse(JSON.stringify(bundle)));
+    expect(parsed).not.toBeNull();
+
+    expect(applyBundle(target.db, parsed!, 'merge', memoryIO())).toMatchObject({
+      accounts: 1,
+      cards: 1,
+    });
+    expect(createAccountRepository(target.db).getPins(account.id).mpin).toBe('1234');
+    expect(createCardRepository(target.db).getPin(debit.id)).toBe('4321');
+    expect(createCardRepository(target.db).get(debit.id)?.accountId).toBe(account.id);
+  });
+
+  it('still reads v1 backups (no accounts, no card PIN)', async () => {
+    seed(source.db);
+    const bundle = await collectBundle(source.db, memoryIO({ [`${FILE_ID}:original`]: 'AAAA' }));
+    const { accounts: _accounts, ...v1 } = bundle;
+    const legacy = {
+      ...v1,
+      schemaVersion: 1,
+      cards: v1.cards.map(({ pin: _pin, accountId: _accountId, ...rest }) => rest),
+    };
+    const parsed = parseBundle(legacy);
+    expect(parsed?.accounts).toEqual([]);
+    expect(parsed?.cards[0]).toMatchObject({ pin: null, accountId: null });
   });
 });

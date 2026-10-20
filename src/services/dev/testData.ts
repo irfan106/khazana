@@ -4,6 +4,7 @@ import { BANKS } from '@/constants/banks';
 import { documentTypeSpec } from '@/constants/documentTypes';
 import type { CardKind, CardNetwork, DocumentFileRole, DocumentType } from '@/interfaces';
 import { verhoeffCheckDigit } from '@/utils/verhoeff';
+import { accountFormSchema, emptyAccountForm, toAccountInput } from '@/validation/accountSchema';
 import { cardFormSchema, toNewCardInput } from '@/validation/cardSchema';
 import {
   documentFormSchema,
@@ -28,6 +29,7 @@ export interface SeedProgress {
 }
 
 export interface SeedCounts {
+  accounts: number;
   cards: number;
   documents: number;
   files: number;
@@ -118,7 +120,7 @@ const EXTRA_NOTES = [
   'Annual fee waived above ₹3,00,000 spend. 5% cashback on online shopping, 1% elsewhere.',
 ];
 
-function cardValues(index: number, random: Random) {
+function cardValues(index: number, random: Random, accountIds: string[]) {
   const sample = NETWORK_SAMPLES[index % NETWORK_SAMPLES.length]!;
   const pan = luhnComplete(
     sample.prefix + digits(random, sample.length - sample.prefix.length - 1),
@@ -150,6 +152,10 @@ function cardValues(index: number, random: Random) {
     expiry: `${pad(expiry.getMonth() + 1)}/${String(expiry.getFullYear()).slice(-2)}`,
     holderName: HOLDERS[index % HOLDERS.length]!,
     cvv: index % 5 === 4 ? '' : digits(random, cvvLength),
+    pin: index % 3 === 0 ? '' : digits(random, 4),
+    removePin: false,
+    accountId:
+      kind === 'debit' && accountIds.length > 0 ? accountIds[index % accountIds.length]! : '',
     issuer: bank,
     nickname: NICKNAMES[index % NICKNAMES.length]!,
     kind,
@@ -159,6 +165,39 @@ function cardValues(index: number, random: Random) {
     dueDay: isCredit ? days[(index + 3) % days.length]! : '',
     themeId: THEMES[index % THEMES.length]!,
     notes: [TEST_DATA_MARK, EXTRA_NOTES[index % EXTRA_NOTES.length]].filter(Boolean).join('\n'),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Bank accounts
+
+const ACCOUNT_SEEDS = [
+  { bank: 'HDFC Bank', ifsc: 'HDFC0001234', type: 'salary', nickname: 'Salary account' },
+  { bank: 'State Bank of India', ifsc: 'SBIN0004567', type: 'savings', nickname: '' },
+  { bank: 'ICICI Bank', ifsc: 'ICIC0000789', type: 'savings', nickname: 'Joint with Mom' },
+  { bank: 'Axis Bank', ifsc: '', type: 'current', nickname: 'Business' },
+  { bank: 'Kotak Mahindra Bank', ifsc: 'KKBK0000958', type: 'nre', nickname: '' },
+  { bank: 'Very Long Cooperative Bank Ltd', ifsc: '', type: 'other', nickname: '' },
+] as const;
+
+function accountValues(index: number, random: Random) {
+  const seed = ACCOUNT_SEEDS[index % ACCOUNT_SEEDS.length]!;
+  const full = index % 2 === 0;
+  return {
+    ...emptyAccountForm(),
+    bank: seed.bank,
+    nickname: seed.nickname,
+    holderName: HOLDERS[index % HOLDERS.length]!,
+    accountType: seed.type,
+    accountNumber: digits(random, 10 + (index % 5) * 2),
+    ifsc: seed.ifsc,
+    branch: full ? 'Koramangala' : '',
+    upiId: full ? `seed${index}@ok${seed.bank.split(' ')[0]!.toLowerCase()}` : '',
+    customerId: full ? digits(random, 8) : '',
+    netBankingId: index % 3 === 0 ? `user${digits(random, 4)}` : '',
+    mpin: index % 3 === 2 ? '' : digits(random, index % 2 ? 4 : 6),
+    upiPin: index % 2 === 0 ? digits(random, 6) : '',
+    notes: TEST_DATA_MARK,
   };
 }
 
@@ -414,10 +453,22 @@ export async function addTestData(
   const repos = repositories();
   const random = prng(Date.now());
   const total = counts.cards + counts.documents;
-  const result: SeedCounts = { cards: 0, documents: 0, files: 0 };
+  const result: SeedCounts = { accounts: 0, cards: 0, documents: 0, files: 0 };
+
+  // A handful of accounts, so debit cards have something to link to.
+  const accountIds: string[] = [];
+  const accountCount = counts.cards > 0 ? ACCOUNT_SEEDS.length : 0;
+  for (let index = 0; index < accountCount; index++) {
+    const parsed = accountFormSchema.safeParse(accountValues(index, random));
+    if (!parsed.success) {
+      throw new Error(`Test account ${index + 1}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
+    }
+    accountIds.push(repos.accounts.create(toAccountInput(parsed.data)).id);
+    result.accounts++;
+  }
 
   for (let index = 0; index < counts.cards; index++) {
-    const parsed = cardFormSchema.safeParse(cardValues(index, random));
+    const parsed = cardFormSchema.safeParse(cardValues(index, random, accountIds));
     if (!parsed.success) {
       throw new Error(`Test card ${index + 1}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
     }
@@ -463,7 +514,7 @@ export async function addTestData(
 }
 
 /** Removes only records created by `addTestData` (matched by the notes tag). */
-export function removeTestData(): { cards: number; documents: number } {
+export function removeTestData(): { accounts: number; cards: number; documents: number } {
   assertDev();
   const repos = repositories();
   const isTest = (notes: string | null) => notes?.startsWith(TEST_DATA_MARK) ?? false;
@@ -471,5 +522,7 @@ export function removeTestData(): { cards: number; documents: number } {
   for (const card of cards) repos.cards.remove(card.id);
   const documents = repos.documents.list().filter((document) => isTest(document.notes));
   for (const document of documents) removeDocument(document.id);
-  return { cards: cards.length, documents: documents.length };
+  const accounts = repos.accounts.list().filter((account) => isTest(account.notes));
+  for (const account of accounts) repos.accounts.remove(account.id);
+  return { accounts: accounts.length, cards: cards.length, documents: documents.length };
 }

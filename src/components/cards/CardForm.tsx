@@ -17,6 +17,7 @@ import {
   TextField,
   useTheme,
 } from '@/design-system';
+import { useAccounts } from '@/hooks/useAccounts';
 import type { CardKind, CardNetwork } from '@/interfaces';
 import {
   cvvLengthFor,
@@ -40,6 +41,10 @@ interface CardFormProps {
   initialValues: CardFormValues;
   submitLabel: string;
   onSubmit: (values: CardFormValues) => Promise<void>;
+  /** Editing a card that already has a PIN: the field starts empty and keeps it. */
+  hasSavedPin?: boolean;
+  /** Opens the add-account screen on top of the form. */
+  onAddAccount?: () => void;
 }
 
 const KINDS: { value: CardKind; label: string }[] = [
@@ -63,10 +68,17 @@ const NETWORK_CHOICES: CardNetwork[] = [
  * Add / edit card. The live preview mirrors every keystroke, the network is
  * detected from the number (overridable), and focusing CVV flips the card.
  */
-export function CardForm({ initialValues, submitLabel, onSubmit }: CardFormProps) {
+export function CardForm({
+  initialValues,
+  submitLabel,
+  onSubmit,
+  hasSavedPin = false,
+  onAddAccount,
+}: CardFormProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { haptics } = useTheme();
+  const { data: accounts = [] } = useAccounts();
   const [cvvFocused, setCvvFocused] = useState(false);
   const [networkOverridden, setNetworkOverridden] = useState(initialValues.network !== 'other');
   const [themeTouched, setThemeTouched] = useState(false);
@@ -114,6 +126,7 @@ export function CardForm({ initialValues, submitLabel, onSubmit }: CardFormProps
               data={{
                 issuer: values.nickname || values.issuer || 'Bank name',
                 network,
+                kind: values.kind,
                 last4: digits.slice(-4).padStart(4, '•'),
                 holderName: values.holderName || 'Name on card',
                 expiry: values.expiry || 'MM/YY',
@@ -302,8 +315,77 @@ export function CardForm({ initialValues, submitLabel, onSubmit }: CardFormProps
         />
       </Section>
 
+      <Section title={values.kind === 'debit' ? 'PIN & bank account' : 'PIN'} index={3}>
+        <Controller
+          control={control}
+          name="pin"
+          render={({ field, fieldState }) => (
+            <TextField
+              label={values.kind === 'debit' ? 'ATM PIN (optional)' : 'Card PIN (optional)'}
+              helper={
+                hasSavedPin
+                  ? values.removePin
+                    ? 'The saved PIN will be removed.'
+                    : 'A PIN is saved. Type a new one to replace it.'
+                  : 'Shown only after your fingerprint, every time.'
+              }
+              value={field.value}
+              onBlur={field.onBlur}
+              onChangeText={(text) => {
+                field.onChange(text);
+                if (text) setValue('removePin', false);
+              }}
+              format={(text) => onlyDigits(text).slice(0, 6)}
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={6}
+              autoComplete="off"
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+        {hasSavedPin && !values.pin && (
+          <View style={styles.chips}>
+            <Chip
+              label="Remove saved PIN"
+              selected={!!values.removePin}
+              onPress={() => setValue('removePin', !values.removePin)}
+            />
+          </View>
+        )}
+        {values.kind === 'debit' && (
+          <Controller
+            control={control}
+            name="accountId"
+            render={({ field }) => (
+              <View style={styles.linked}>
+                <Text variant="caption" color="inkMuted">
+                  Money comes from
+                </Text>
+                <View style={styles.chips}>
+                  <Chip
+                    label="Not linked"
+                    selected={!field.value}
+                    onPress={() => field.onChange('')}
+                  />
+                  {accounts.map((account) => (
+                    <Chip
+                      key={account.id}
+                      label={`${account.nickname} ··${account.last4}`}
+                      selected={field.value === account.id}
+                      onPress={() => field.onChange(account.id)}
+                    />
+                  ))}
+                  {onAddAccount && <Chip label="+ Add account" onPress={onAddAccount} />}
+                </View>
+              </View>
+            )}
+          />
+        )}
+      </Section>
+
       {values.kind === 'credit' && (
-        <Section title="Limit & billing" index={3}>
+        <Section title="Limit & billing" index={4}>
           <View style={styles.row}>
             <View style={styles.flex}>
               <MoneyField control={control} name="creditLimit" label="Credit limit (₹)" />
@@ -323,7 +405,7 @@ export function CardForm({ initialValues, submitLabel, onSubmit }: CardFormProps
         </Section>
       )}
 
-      <Section title="Look" index={4}>
+      <Section title="Look" index={5}>
         <Controller
           control={control}
           name="themeId"
@@ -339,7 +421,7 @@ export function CardForm({ initialValues, submitLabel, onSubmit }: CardFormProps
         />
       </Section>
 
-      <Section title="Notes" index={5}>
+      <Section title="Notes" index={6}>
         <Controller
           control={control}
           name="notes"
@@ -445,4 +527,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
   flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  linked: { gap: 8 },
 });

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BankAvatar } from '@/components/accounts';
 import { CardFace, themeOf, toFaceData } from '@/components/cards';
 import { DocumentTypeIcon } from '@/components/documents';
 import {
@@ -19,6 +20,7 @@ import {
   Text,
   useTheme,
 } from '@/design-system';
+import { useAccounts } from '@/hooks/useAccounts';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -27,7 +29,7 @@ import { searchVault, splitMatch } from '@/utils/search';
 export type SearchScope = 'cards' | 'documents';
 
 const PLACEHOLDERS: Record<SearchScope | 'all', string> = {
-  all: 'Cards, banks, documents…',
+  all: 'Cards, accounts, documents…',
   cards: 'Search cards — bank, name, last 4…',
   documents: 'Search documents — type, name, number…',
 };
@@ -44,20 +46,27 @@ export default function SearchScreen() {
   const { colors, typography, radius } = useTheme();
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
+  const { data: accounts = [] } = useAccounts();
   const recent = useSettingsStore((state) => state.recentSearches);
   const addRecent = useSettingsStore((state) => state.addRecentSearch);
   const clearRecent = useSettingsStore((state) => state.clearRecentSearches);
   const [query, setQuery] = useState('');
 
   const results = useMemo(() => {
-    const found = searchVault(query, cards, documents);
+    const found = searchVault(query, cards, documents, accounts);
     return {
+      // Accounts show only in the app-wide search.
+      accounts: scope ? [] : found.accounts,
       cards: showCards ? found.cards : [],
       documents: showDocuments ? found.documents : [],
     };
-  }, [query, cards, documents, showCards, showDocuments]);
+  }, [query, cards, documents, accounts, scope, showCards, showDocuments]);
   const hasQuery = query.trim().length > 0;
-  const nothing = hasQuery && results.cards.length === 0 && results.documents.length === 0;
+  const nothing =
+    hasQuery &&
+    results.cards.length === 0 &&
+    results.documents.length === 0 &&
+    results.accounts.length === 0;
 
   const open = (go: () => void) => {
     addRecent(query);
@@ -178,8 +187,31 @@ export default function SearchScreen() {
                 </GlassSurface>
               </Animated.View>
             )}
-            {results.documents.length > 0 && (
+            {results.accounts.length > 0 && (
               <Animated.View entering={riseIn(1)} style={styles.section}>
+                <Text variant="overline" color="inkMuted" uppercase>
+                  Bank accounts
+                </Text>
+                <GlassSurface style={styles.panel}>
+                  {results.accounts.map(({ item, context }) => (
+                    <ResultRow
+                      key={item.id}
+                      leading={<BankAvatar bank={item.bank} />}
+                      title={item.nickname}
+                      subtitle={context}
+                      query={query}
+                      onPress={() =>
+                        open(() =>
+                          router.replace({ pathname: '/accounts/[id]', params: { id: item.id } }),
+                        )
+                      }
+                    />
+                  ))}
+                </GlassSurface>
+              </Animated.View>
+            )}
+            {results.documents.length > 0 && (
+              <Animated.View entering={riseIn(2)} style={styles.section}>
                 <Text variant="overline" color="inkMuted" uppercase>
                   Documents
                 </Text>

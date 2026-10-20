@@ -44,6 +44,16 @@ export const cardFormSchema = z
     }),
     holderName: z.string().trim().max(40, 'Keep it under 40 characters.'),
     cvv: z.string().trim(),
+    /** Empty while editing means "keep the saved PIN". */
+    pin: z
+      .string()
+      .trim()
+      .refine((value) => value === '' || /^\d{4,6}$/.test(value), {
+        message: 'A card PIN is 4–6 digits.',
+      }),
+    removePin: z.boolean(),
+    /** Linked bank account id, or '' for none (debit cards). */
+    accountId: z.string(),
     issuer: z.string().trim().min(1, 'Which bank issued this card?').max(40),
     nickname: z.string().trim().max(30, 'Keep it under 30 characters.'),
     kind: z.enum(KINDS),
@@ -83,15 +93,18 @@ export const cardFormSchema = z
 
 export type CardFormValues = z.infer<typeof cardFormSchema>;
 
-export const emptyCardForm = (themeId: string): CardFormValues => ({
+export const emptyCardForm = (themeId: string, kind: CardKind = 'credit'): CardFormValues => ({
   number: '',
   network: 'other',
   expiry: '',
   holderName: '',
   cvv: '',
+  pin: '',
+  removePin: false,
+  accountId: '',
   issuer: '',
   nickname: '',
-  kind: 'credit',
+  kind,
   creditLimit: '',
   outstanding: '',
   statementDay: '',
@@ -115,6 +128,9 @@ export function toNewCardInput(values: CardFormValues): NewCardInput {
     holderName: values.holderName.trim().toUpperCase(),
     pan: onlyDigits(values.number),
     cvv: values.cvv.trim() || null,
+    // Typed PIN replaces, "remove" clears, empty keeps.
+    pin: values.pin ? values.pin : values.removePin ? null : undefined,
+    accountId: values.kind === 'debit' && values.accountId ? values.accountId : null,
     expMonth: expiry.month,
     expYear: expiry.year,
     creditLimit: values.creditLimit ? parseMoneyInput(values.creditLimit) : null,

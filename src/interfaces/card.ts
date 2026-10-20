@@ -20,6 +20,9 @@ export interface CardSummary extends Timestamps {
   expMonth: number;
   expYear: number;
   hasCvv: boolean;
+  hasPin: boolean;
+  /** Linked bank account (debit cards). */
+  accountId: string | null;
   currency: CurrencyCode;
   creditLimit: MinorUnits | null;
   outstanding: MinorUnits | null;
@@ -47,6 +50,8 @@ export interface NewCardInput {
   /** Digits only. */
   pan: string;
   cvv?: string | null;
+  pin?: string | null;
+  accountId?: string | null;
   expMonth: number;
   expYear: number;
   currency?: CurrencyCode;

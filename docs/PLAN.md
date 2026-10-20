@@ -555,6 +555,17 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 - [x] Security checklist review (§11)
 - **Done when:** preview builds on both stores' internal tracks.
 
+### Phase 9 — Beyond cards (post-v1 roadmap: A → B → C → D → E → F → H → G)
+
+- [x] A — Home revamp: summary ring, quick actions, cards row, needs-attention list, document type tiles
+- [x] B — Debit cards + PINs: "What are you adding?" step; card PIN (debit: ATM PIN) and linked bank account; bank accounts (number, IFSC, branch, UPI, customer / net-banking ID, MPIN, UPI PIN) with list, detail, edit, Home section, search; PINs need biometrics on every reveal/copy (`confirmEveryTime`), never in lists or search; backup format v2 (reads v1)
+- [ ] C — Password manager ("Logins")
+- [ ] D — Card extras: benefits notes, spend milestones, lost-card helplines
+- [ ] E — Your card's photo as its design
+- [ ] F — Document bundles, masked sharing, renewal checklists
+- [ ] H — Duplicate / stale alerts
+- [ ] G — Family profiles
+
 ---
 
 ## 11. Security checklist (verify before release)

@@ -191,6 +191,7 @@ export function toFaceData(card: CardSummary): CardFaceData {
   return {
     issuer: card.nickname || card.issuer,
     network: card.network,
+    kind: card.kind,
     last4: card.last4,
     holderName: card.holderName,
     expiry: formatExpiry({ month: card.expMonth, year: card.expYear }),

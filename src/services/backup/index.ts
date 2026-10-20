@@ -79,7 +79,7 @@ export async function exportBackup(
     try {
       folder = await Directory.pickDirectoryAsync();
     } catch {
-      return { counts: { cards: 0, documents: 0, files: 0 }, saved: false };
+      return { counts: { accounts: 0, cards: 0, documents: 0, files: 0 }, saved: false };
     }
     const { counts, bytes } = await buildBackup(passphrase);
     const file = folder.createFile(backupFileName(), 'application/octet-stream');

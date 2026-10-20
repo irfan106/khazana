@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
+import { AccountList } from '@/components/accounts';
 import { EmptyState, TAB_BAR_CLEARANCE } from '@/components/common';
 import {
   AttentionList,
@@ -15,6 +16,7 @@ import {
 } from '@/components/home';
 import { DOCUMENT_TYPE_ORDER } from '@/constants/documentTypes';
 import { GlassSurface, IconButton, riseIn, Screen, Text } from '@/design-system';
+import { useAccounts } from '@/hooks/useAccounts';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
 import type { DocumentType } from '@/interfaces';
@@ -32,19 +34,21 @@ function greeting(date = new Date()): string {
 /** How many attention rows Home shows; the rest are a tap away. */
 const ATTENTION_LIMIT = 4;
 const CARDS_ON_HOME = 10;
+const ACCOUNTS_ON_HOME = 3;
 
 const enter = (index: number) => riseIn(index, { stagger: 70 });
 
 export default function HomeScreen() {
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
+  const { data: accounts = [] } = useAccounts();
   const [title] = useState(() => greeting());
   const [now] = useState(() => new Date());
   const [showAllAttention, setShowAllAttention] = useState(false);
 
   const totalLimit = cards.reduce((sum, card) => sum + (card.creditLimit ?? 0), 0);
   const totalUsed = cards.reduce((sum, card) => sum + (card.outstanding ?? 0), 0);
-  const isEmpty = cards.length === 0 && documents.length === 0;
+  const isEmpty = cards.length === 0 && documents.length === 0 && accounts.length === 0;
 
   const attention = useMemo(() => attentionItems(cards, documents, now), [cards, documents, now]);
   const urgentSoon = attention.some((item) => item.days >= 0 && item.days <= 7);
@@ -154,8 +158,27 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          {attention.length > 0 && (
+          {accounts.length > 0 && (
             <Animated.View entering={enter(4)}>
+              <HomeSection
+                title="Bank accounts"
+                count={accounts.length > ACCOUNTS_ON_HOME ? accounts.length : undefined}
+                onSeeAll={() => router.push('/accounts')}
+              >
+                <AccountList
+                  accounts={[...accounts]
+                    .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
+                    .slice(0, ACCOUNTS_ON_HOME)}
+                  onOpen={(account) =>
+                    router.push({ pathname: '/accounts/[id]', params: { id: account.id } })
+                  }
+                />
+              </HomeSection>
+            </Animated.View>
+          )}
+
+          {attention.length > 0 && (
+            <Animated.View entering={enter(5)}>
               <HomeSection
                 title="Needs attention"
                 count={attention.length}
@@ -175,7 +198,7 @@ export default function HomeScreen() {
           )}
 
           {documentTypes.length > 0 && (
-            <Animated.View entering={enter(5)}>
+            <Animated.View entering={enter(6)}>
               <HomeSection title="Documents" onSeeAll={() => router.navigate('/documents')}>
                 <DocumentTypeTiles types={documentTypes} onOpen={openDocumentType} />
               </HomeSection>

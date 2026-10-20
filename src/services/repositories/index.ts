@@ -1,9 +1,11 @@
 import { getDatabase } from '../db/client';
+import { createAccountRepository } from './accountRepository';
 import { createCardRepository } from './cardRepository';
 import { createDocumentRepository } from './documentRepository';
 import { createReminderRepository } from './reminderRepository';
 import { createTagRepository } from './tagRepository';
 
+export * from './accountRepository';
 export * from './cardRepository';
 export * from './documentRepository';
 export * from './reminderRepository';
@@ -14,6 +16,7 @@ export * from './tagRepository';
 export function repositories() {
   const db = getDatabase();
   return {
+    accounts: createAccountRepository(db),
     cards: createCardRepository(db),
     documents: createDocumentRepository(db),
     reminders: createReminderRepository(db),

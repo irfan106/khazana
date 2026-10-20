@@ -206,6 +206,10 @@ export default function CardsScreen() {
           setDetailOpen(false);
           router.push({ pathname: '/cards/[id]/edit', params: { id: card.id } });
         }}
+        onOpenAccount={(accountId) => {
+          setDetailOpen(false);
+          router.push({ pathname: '/accounts/[id]', params: { id: accountId } });
+        }}
       />
     </Screen>
   );

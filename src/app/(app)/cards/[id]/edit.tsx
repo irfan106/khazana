@@ -39,6 +39,9 @@ export default function EditCardScreen() {
         expiry: formatExpiry({ month: card.expMonth, year: card.expYear }),
         holderName: card.holderName,
         cvv: secret.cvv ?? '',
+        pin: '',
+        removePin: false,
+        accountId: card.accountId ?? '',
         issuer: card.issuer,
         nickname: card.nickname === card.issuer ? '' : card.nickname,
         kind: card.kind,
@@ -66,6 +69,8 @@ export default function EditCardScreen() {
         <CardForm
           initialValues={initialValues}
           submitLabel="Save changes"
+          hasSavedPin={card.hasPin}
+          onAddAccount={() => router.push('/accounts/new')}
           onSubmit={async (values) => {
             try {
               await update.mutateAsync({ id: card.id, patch: toNewCardInput(values) });

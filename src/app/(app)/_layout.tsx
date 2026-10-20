@@ -21,6 +21,10 @@ export default function AppLayout() {
         name="documents/[id]/file/[fileId]"
         options={{ animation: 'fade', contentStyle: { backgroundColor: '#05080F' } }}
       />
+      <Stack.Screen name="accounts/index" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="accounts/new" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="accounts/[id]/index" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="accounts/[id]/edit" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="search" options={{ animation: 'fade_from_bottom' }} />
       <Stack.Screen name="reminders" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="settings/backup" options={{ animation: 'slide_from_right' }} />

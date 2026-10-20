@@ -2,6 +2,7 @@
  * @jest-environment node
  */
 import type { NewCardInput } from '@/interfaces';
+import { createAccountRepository } from '@/services/repositories/accountRepository';
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
 import { createReminderRepository } from '@/services/repositories/reminderRepository';
@@ -237,5 +238,81 @@ describe('tag repository', () => {
 
     tags.detach(a.id, 'card', 'c1');
     expect(tags.tagsFor('card', 'c1')).toHaveLength(0);
+  });
+});
+
+describe('card PIN', () => {
+  it('stores the PIN out of summaries and keeps it on unrelated edits', () => {
+    const cards = createCardRepository(testDb.db);
+    const card = cards.create({ ...sampleCard, kind: 'debit', pin: '4321' });
+    expect(card.hasPin).toBe(true);
+    expect(JSON.stringify(cards.list())).not.toContain('4321');
+    expect(cards.getPin(card.id)).toBe('4321');
+
+    cards.update(card.id, { nickname: 'Daily', pin: undefined });
+    expect(cards.getPin(card.id)).toBe('4321');
+    cards.update(card.id, { pin: null });
+    expect(cards.get(card.id)?.hasPin).toBe(false);
+    expect(() => cards.update(card.id, { pin: '12' })).toThrow('PIN must be 4–6 digits.');
+  });
+});
+
+describe('account repository', () => {
+  const sampleAccount = {
+    bank: 'HDFC Bank',
+    accountType: 'savings' as const,
+    accountNumber: '5010 0123 4567 89',
+    ifsc: 'hdfc0001234',
+    customerId: '12345678',
+    mpin: '1234',
+    upiPin: '654321',
+  };
+
+  it('keeps numbers, logins and PINs out of summaries', () => {
+    const accounts = createAccountRepository(testDb.db);
+    const account = accounts.create(sampleAccount);
+    expect(account).toMatchObject({
+      nickname: 'HDFC Bank',
+      last4: '6789',
+      ifsc: 'HDFC0001234',
+      hasCustomerId: true,
+      hasNetBankingId: false,
+      hasMpin: true,
+      hasUpiPin: true,
+    });
+    const listed = JSON.stringify(accounts.list());
+    for (const secret of ['50100123456789', '12345678', '1234', '654321']) {
+      expect(listed).not.toContain(`"${secret}"`);
+    }
+    expect(accounts.getSecret(account.id)).toEqual({
+      accountNumber: '50100123456789',
+      customerId: '12345678',
+      netBankingId: null,
+    });
+    expect(accounts.getPins(account.id)).toEqual({ mpin: '1234', upiPin: '654321' });
+  });
+
+  it('keeps PINs unless replaced or cleared, and validates them', () => {
+    const accounts = createAccountRepository(testDb.db);
+    const { id } = accounts.create(sampleAccount);
+    accounts.update(id, { nickname: 'Salary', mpin: undefined, upiPin: undefined });
+    expect(accounts.getPins(id)).toEqual({ mpin: '1234', upiPin: '654321' });
+    accounts.update(id, { mpin: '987654', upiPin: null });
+    expect(accounts.getPins(id)).toEqual({ mpin: '987654', upiPin: null });
+    expect(accounts.get(id)).toMatchObject({ nickname: 'Salary', hasUpiPin: false });
+    expect(() => accounts.update(id, { mpin: '12345' })).toThrow('PIN must be 4 or 6 digits.');
+    expect(() => accounts.create({ ...sampleAccount, accountNumber: '123' })).toThrow();
+  });
+
+  it('unlinks debit cards when the account is deleted', () => {
+    const accounts = createAccountRepository(testDb.db);
+    const cards = createCardRepository(testDb.db);
+    const account = accounts.create(sampleAccount);
+    const card = cards.create({ ...sampleCard, kind: 'debit', accountId: account.id });
+    expect(cards.get(card.id)?.accountId).toBe(account.id);
+
+    accounts.remove(account.id);
+    expect(accounts.list()).toHaveLength(0);
+    expect(cards.get(card.id)?.accountId).toBeNull();
   });
 });

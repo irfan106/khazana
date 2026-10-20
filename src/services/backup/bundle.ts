@@ -1,10 +1,20 @@
 import { z } from 'zod';
 
-import { cards, documentFiles, documents, entityTags, reminders, tags } from '../db/schema';
+import {
+  bankAccounts,
+  cards,
+  documentFiles,
+  documents,
+  entityTags,
+  reminders,
+  tags,
+} from '../db/schema';
 import type { AppDatabase } from '../db/types';
 
 /** Bump when the bundle shape changes; `parseBundle` must keep reading older versions. */
-export const BUNDLE_SCHEMA_VERSION = 1;
+export const BUNDLE_SCHEMA_VERSION = 2;
+
+// v2: bank accounts, card PIN + linked account.
 
 const iso = z.string().min(1);
 const nullableText = z.string().nullable();
@@ -31,6 +41,8 @@ const cardSchema = z.object({
   expMonth: z.number().int().min(1).max(12),
   expYear: z.number().int(),
   cvv: nullableText,
+  pin: nullableText.default(null),
+  accountId: nullableText.default(null),
   currency: z.string(),
   creditLimit: z.number().int().nullable(),
   outstanding: z.number().int().nullable(),
@@ -38,6 +50,29 @@ const cardSchema = z.object({
   dueDay: z.number().int().nullable(),
   themeId: z.string(),
   isFrozen: z.boolean(),
+  isFavorite: z.boolean(),
+  sortOrder: z.number(),
+  notes: nullableText,
+  createdAt: iso,
+  updatedAt: iso,
+  archivedAt: nullableText,
+});
+
+const accountSchema = z.object({
+  id: z.string().min(1),
+  bank: z.string(),
+  nickname: z.string(),
+  holderName: z.string(),
+  accountType: z.enum(['savings', 'current', 'salary', 'nre', 'nro', 'other']),
+  accountNumber: z.string().regex(/^\d{6,20}$/),
+  last4: z.string(),
+  ifsc: nullableText,
+  branch: nullableText,
+  upiId: nullableText,
+  customerId: nullableText,
+  netBankingId: nullableText,
+  mpin: nullableText,
+  upiPin: nullableText,
   isFavorite: z.boolean(),
   sortOrder: z.number(),
   notes: nullableText,
@@ -114,8 +149,9 @@ const entityTagSchema = z.object({
 });
 
 export const bundleSchema = z.object({
-  schemaVersion: z.literal(BUNDLE_SCHEMA_VERSION),
+  schemaVersion: z.union([z.literal(1), z.literal(BUNDLE_SCHEMA_VERSION)]),
   exportedAt: iso,
+  accounts: z.array(accountSchema).default([]),
   cards: z.array(cardSchema),
   documents: z.array(documentSchema),
   files: z.array(fileSchema),
@@ -128,12 +164,14 @@ export type BackupBundle = z.infer<typeof bundleSchema>;
 export type BundleFile = BackupBundle['files'][number];
 
 export interface BundleCounts {
+  accounts: number;
   cards: number;
   documents: number;
   files: number;
 }
 
 export const countBundle = (bundle: BackupBundle): BundleCounts => ({
+  accounts: bundle.accounts.length,
   cards: bundle.cards.length,
   documents: bundle.documents.length,
   files: bundle.files.length,
@@ -163,6 +201,7 @@ export async function collectBundle(
   return {
     schemaVersion: BUNDLE_SCHEMA_VERSION,
     exportedAt: now.toISOString(),
+    accounts: db.select().from(bankAccounts).all(),
     cards: db.select().from(cards).all(),
     documents: db.select().from(documents).all(),
     files,
@@ -200,7 +239,7 @@ export function applyBundle(
   mode: ImportMode,
   io: Pick<BundleFileIO, 'write' | 'deleteAll'>,
 ): BundleCounts {
-  const added: BundleCounts = { cards: 0, documents: 0, files: 0 };
+  const added: BundleCounts = { accounts: 0, cards: 0, documents: 0, files: 0 };
   const filesToWrite: BundleFile[] = [];
 
   db.transaction((tx) => {
@@ -211,9 +250,11 @@ export function applyBundle(
       tx.delete(documentFiles).run();
       tx.delete(documents).run();
       tx.delete(cards).run();
+      tx.delete(bankAccounts).run();
     }
 
     const existing = (rows: { id: string }[]) => new Set(rows.map((row) => row.id));
+    const accountIds = existing(tx.select({ id: bankAccounts.id }).from(bankAccounts).all());
     const cardIds = existing(tx.select({ id: cards.id }).from(cards).all());
     const documentIds = existing(tx.select({ id: documents.id }).from(documents).all());
     const fileIds = existing(tx.select({ id: documentFiles.id }).from(documentFiles).all());
@@ -222,9 +263,20 @@ export function applyBundle(
     const tagIds = new Set(tagRows.map((tag) => tag.id));
     const tagNames = new Set(tagRows.map((tag) => tag.name));
 
+    for (const account of bundle.accounts) {
+      if (accountIds.has(account.id)) continue;
+      tx.insert(bankAccounts).values(account).run();
+      accountIds.add(account.id);
+      added.accounts += 1;
+    }
+
     for (const card of bundle.cards) {
       if (cardIds.has(card.id)) continue;
-      tx.insert(cards).values(card).run();
+      // A link to an account that isn't in this vault is dropped.
+      const accountId = card.accountId && accountIds.has(card.accountId) ? card.accountId : null;
+      tx.insert(cards)
+        .values({ ...card, accountId })
+        .run();
       added.cards += 1;
     }
 

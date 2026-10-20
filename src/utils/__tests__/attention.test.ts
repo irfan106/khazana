@@ -16,6 +16,8 @@ const card = (overrides: Partial<CardSummary>): CardSummary =>
     expMonth: 12,
     expYear: 2030,
     hasCvv: true,
+    hasPin: false,
+    accountId: null,
     currency: 'INR',
     creditLimit: null,
     outstanding: null,
