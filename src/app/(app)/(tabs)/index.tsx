@@ -1,24 +1,25 @@
 import { router } from 'expo-router';
-import { Bell, CreditCard, FileText, ScanLine, Search, Sparkles } from 'lucide-react-native';
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Bell, CreditCard, FilePlus2, ScanLine, Search, Sparkles } from 'lucide-react-native';
+import { useMemo, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { EmptyState, TAB_BAR_CLEARANCE } from '@/components/common';
 import {
-  GlassSurface,
-  IconButton,
-  PressableScale,
-  ProgressBar,
-  riseIn,
-  Screen,
-  Text,
-  useTheme,
-} from '@/design-system';
+  AttentionList,
+  CardsRow,
+  DocumentTypeTiles,
+  HomeSection,
+  RoundAction,
+  SummaryPanel,
+} from '@/components/home';
+import { DOCUMENT_TYPE_ORDER } from '@/constants/documentTypes';
+import { GlassSurface, IconButton, riseIn, Screen, Text } from '@/design-system';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
-import { type ReminderItem, useReminders } from '@/hooks/useReminders';
-import type { LucideIcon } from 'lucide-react-native';
+import type { DocumentType } from '@/interfaces';
+import { type AttentionItem, attentionItems, EXPIRY_WINDOW_DAYS } from '@/utils/attention';
+import { expiryStatus } from '@/utils/dates';
 
 function greeting(date = new Date()): string {
   const hour = date.getHours();
@@ -28,11 +29,9 @@ function greeting(date = new Date()): string {
   return 'Good evening';
 }
 
-const inr = new Intl.NumberFormat('en-IN', {
-  style: 'currency',
-  currency: 'INR',
-  maximumFractionDigits: 0,
-});
+/** How many attention rows Home shows; the rest are a tap away. */
+const ATTENTION_LIMIT = 4;
+const CARDS_ON_HOME = 10;
 
 const enter = (index: number) => riseIn(index, { stagger: 70 });
 
@@ -40,17 +39,57 @@ export default function HomeScreen() {
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
   const [title] = useState(() => greeting());
-  const { data: reminders = [] } = useReminders();
-  const [now] = useState(() => Date.now());
-  const upcoming = reminders.filter((reminder) => reminder.enabled).slice(0, 3);
-  const dueSoon = reminders.some(
-    (reminder) => reminder.enabled && new Date(reminder.fireAt).getTime() - now < 7 * 86_400_000,
-  );
+  const [now] = useState(() => new Date());
+  const [showAllAttention, setShowAllAttention] = useState(false);
 
   const totalLimit = cards.reduce((sum, card) => sum + (card.creditLimit ?? 0), 0);
-  const totalOutstanding = cards.reduce((sum, card) => sum + (card.outstanding ?? 0), 0);
-  const utilization = totalLimit > 0 ? totalOutstanding / totalLimit : 0;
+  const totalUsed = cards.reduce((sum, card) => sum + (card.outstanding ?? 0), 0);
   const isEmpty = cards.length === 0 && documents.length === 0;
+
+  const attention = useMemo(() => attentionItems(cards, documents, now), [cards, documents, now]);
+  const urgentSoon = attention.some((item) => item.days >= 0 && item.days <= 7);
+
+  // Favourites first, then the stack's own order.
+  const homeCards = useMemo(
+    () =>
+      [...cards]
+        .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
+        .slice(0, CARDS_ON_HOME),
+    [cards],
+  );
+
+  const documentTypes = useMemo(
+    () =>
+      DOCUMENT_TYPE_ORDER.map((type) => {
+        const ofType = documents.filter((doc) => doc.type === type);
+        const statuses = ofType.map((doc) =>
+          doc.expiresOn ? expiryStatus(doc.expiresOn, now, EXPIRY_WINDOW_DAYS) : 'valid',
+        );
+        return {
+          type,
+          count: ofType.length,
+          expired: statuses.filter((status) => status === 'expired').length,
+          expiring: statuses.filter((status) => status === 'soon').length,
+        };
+      }).filter((entry) => entry.count > 0),
+    [documents, now],
+  );
+
+  const openCard = (id: string) => router.navigate({ pathname: '/cards', params: { focus: id } });
+
+  const openAttention = (item: AttentionItem) =>
+    item.kind === 'document'
+      ? router.push({ pathname: '/documents/[id]', params: { id: item.entityId } })
+      : openCard(item.entityId);
+
+  const openDocumentType = (type: DocumentType) => {
+    const matches = documents.filter((doc) => doc.type === type);
+    if (matches.length === 1) {
+      router.push({ pathname: '/documents/[id]', params: { id: matches[0]!.id } });
+    } else {
+      router.navigate({ pathname: '/documents', params: { type } });
+    }
+  };
 
   return (
     <Screen scroll contentStyle={styles.content} edges={['top']}>
@@ -62,64 +101,15 @@ export default function HomeScreen() {
           <Text variant="title">Your Vaultlet</Text>
         </View>
         <IconButton
-          icon={Search}
-          accessibilityLabel="Search"
-          onPress={() => router.push('/search')}
-        />
-        <IconButton
           icon={Bell}
-          accessibilityLabel={dueSoon ? 'Reminders, some due this week' : 'Reminders'}
-          badge={dueSoon}
+          accessibilityLabel={urgentSoon ? 'Reminders, something is due this week' : 'Reminders'}
+          badge={urgentSoon}
           onPress={() => router.push('/reminders')}
         />
       </Animated.View>
 
-      <Animated.View entering={enter(1)}>
-        <GlassSurface elevation="lifted" style={styles.summary}>
-          <View style={styles.summaryTop}>
-            <View style={styles.summaryFigure}>
-              <Text variant="label" color="inkMuted">
-                Total credit limit
-              </Text>
-              <Text variant="figure" tabular>
-                {inr.format(totalLimit / 100)}
-              </Text>
-            </View>
-            <View style={styles.counts}>
-              <CountPill icon={CreditCard} count={cards.length} label="Cards" />
-              <CountPill icon={FileText} count={documents.length} label="Docs" />
-            </View>
-          </View>
-          <View style={styles.utilization}>
-            <View style={styles.spaceBetween}>
-              <Text variant="caption" color="inkMuted">
-                Used {inr.format(totalOutstanding / 100)}
-              </Text>
-              <Text variant="caption" color="inkMuted" tabular>
-                {Math.round(utilization * 100)}%
-              </Text>
-            </View>
-            <ProgressBar
-              value={utilization}
-              tone={utilization > 0.7 ? 'danger' : utilization > 0.3 ? 'warning' : 'primary'}
-              accessibilityLabel="Credit utilization"
-            />
-          </View>
-        </GlassSurface>
-      </Animated.View>
-
-      <Animated.View entering={enter(2)} style={styles.actions}>
-        <QuickAction icon={CreditCard} label="Card" onPress={() => router.push('/cards/new')} />
-        <QuickAction
-          icon={FileText}
-          label="Document"
-          onPress={() => router.push('/documents/new')}
-        />
-        <QuickAction icon={ScanLine} label="Scan" onPress={() => router.push('/cards/scan')} />
-      </Animated.View>
-
       {isEmpty ? (
-        <Animated.View entering={enter(3)}>
+        <Animated.View entering={enter(1)}>
           <GlassSurface style={styles.emptyPanel}>
             <EmptyState
               icon={Sparkles}
@@ -131,159 +121,76 @@ export default function HomeScreen() {
           </GlassSurface>
         </Animated.View>
       ) : (
-        <Animated.View entering={enter(3)} style={styles.section}>
-          <View style={styles.sectionHead}>
-            <Text variant="overline" color="inkMuted" uppercase>
-              Upcoming
-            </Text>
-            {upcoming.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={() => router.push('/reminders')}
+        <>
+          <Animated.View entering={enter(1)}>
+            <SummaryPanel
+              limit={totalLimit}
+              used={totalUsed}
+              cardCount={cards.length}
+              documentCount={documents.length}
+            />
+          </Animated.View>
+
+          <Animated.View entering={enter(2)} style={styles.actions}>
+            <RoundAction
+              icon={CreditCard}
+              label="Add card"
+              onPress={() => router.push('/cards/new')}
+            />
+            <RoundAction
+              icon={FilePlus2}
+              label="Add doc"
+              onPress={() => router.push('/documents/new')}
+            />
+            <RoundAction icon={ScanLine} label="Scan" onPress={() => router.push('/cards/scan')} />
+            <RoundAction icon={Search} label="Search" onPress={() => router.push('/search')} />
+          </Animated.View>
+
+          {homeCards.length > 0 && (
+            <Animated.View entering={enter(3)}>
+              <HomeSection title="Your cards" onSeeAll={() => router.navigate('/cards')}>
+                <CardsRow cards={homeCards} onOpen={(card) => openCard(card.id)} />
+              </HomeSection>
+            </Animated.View>
+          )}
+
+          {attention.length > 0 && (
+            <Animated.View entering={enter(4)}>
+              <HomeSection
+                title="Needs attention"
+                count={attention.length}
+                seeAllLabel={showAllAttention ? 'Show less' : 'See all'}
+                onSeeAll={
+                  attention.length > ATTENTION_LIMIT
+                    ? () => setShowAllAttention((all) => !all)
+                    : undefined
+                }
               >
-                <Text variant="caption" color="primary">
-                  See all
-                </Text>
-              </Pressable>
-            )}
-          </View>
-          <GlassSurface style={styles.panel}>
-            {upcoming.length === 0 ? (
-              <Text color="inkMuted">No bills or expiries coming up.</Text>
-            ) : (
-              upcoming.map((reminder) => (
-                <UpcomingRow key={reminder.id} reminder={reminder} now={now} />
-              ))
-            )}
-          </GlassSurface>
-        </Animated.View>
+                <AttentionList
+                  items={showAllAttention ? attention : attention.slice(0, ATTENTION_LIMIT)}
+                  onOpen={openAttention}
+                />
+              </HomeSection>
+            </Animated.View>
+          )}
+
+          {documentTypes.length > 0 && (
+            <Animated.View entering={enter(5)}>
+              <HomeSection title="Documents" onSeeAll={() => router.navigate('/documents')}>
+                <DocumentTypeTiles types={documentTypes} onOpen={openDocumentType} />
+              </HomeSection>
+            </Animated.View>
+          )}
+        </>
       )}
     </Screen>
   );
 }
 
-function UpcomingRow({ reminder, now }: { reminder: ReminderItem; now: number }) {
-  const { colors } = useTheme();
-  const Icon = reminder.entityType === 'card' ? CreditCard : FileText;
-  const date = new Date(reminder.fireAt);
-  const days = Math.max(Math.ceil((date.getTime() - now) / 86_400_000), 0);
-  return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={reminder.title}
-      scaleTo={0.98}
-      style={styles.upcomingRow}
-      onPress={() =>
-        reminder.entityType === 'card'
-          ? router.navigate({ pathname: '/cards', params: { focus: reminder.entityId } })
-          : router.push({ pathname: '/documents/[id]', params: { id: reminder.entityId } })
-      }
-    >
-      <View style={[styles.upcomingIcon, { backgroundColor: colors.primarySoft }]}>
-        <Icon size={16} color={colors.primary} strokeWidth={1.7} />
-      </View>
-      <Text numberOfLines={1} style={styles.upcomingTitle}>
-        {reminder.title}
-      </Text>
-      <Text variant="caption" color={days <= 7 ? 'warning' : 'inkMuted'}>
-        {days === 0 ? 'Today' : `${days}d`}
-      </Text>
-    </PressableScale>
-  );
-}
-
-function CountPill({
-  icon: Icon,
-  count,
-  label,
-}: {
-  icon: LucideIcon;
-  count: number;
-  label: string;
-}) {
-  const { colors } = useTheme();
-  return (
-    <View style={[styles.countPill, { backgroundColor: colors.primarySoft }]}>
-      <Icon size={14} color={colors.primary} strokeWidth={1.8} />
-      <Text variant="label" color="primary" tabular>
-        {count}
-      </Text>
-      <Text variant="caption" color="inkMuted">
-        {label}
-      </Text>
-    </View>
-  );
-}
-
-function QuickAction({
-  icon: Icon,
-  label,
-  onPress,
-}: {
-  icon: LucideIcon;
-  label: string;
-  onPress: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <PressableScale
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={styles.flex}
-    >
-      <GlassSurface style={styles.quickAction}>
-        <View style={[styles.quickIcon, { backgroundColor: colors.primarySoft }]}>
-          <Icon size={20} color={colors.primary} strokeWidth={1.7} />
-        </View>
-        <Text variant="label" align="center" numberOfLines={1}>
-          {label}
-        </Text>
-      </GlassSurface>
-    </PressableScale>
-  );
-}
-
 const styles = StyleSheet.create({
-  content: { gap: 20, paddingTop: 8, paddingBottom: TAB_BAR_CLEARANCE },
+  content: { gap: 24, paddingTop: 8, paddingBottom: TAB_BAR_CLEARANCE },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerText: { flex: 1 },
-  summary: { padding: 20, gap: 18 },
-  summaryTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  summaryFigure: { gap: 4, flexShrink: 1 },
-  counts: { gap: 6, alignItems: 'flex-end' },
-  countPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  utilization: { gap: 8 },
-  spaceBetween: { flexDirection: 'row', justifyContent: 'space-between' },
-  actions: { flexDirection: 'row', gap: 10 },
-  flex: { flex: 1 },
-  quickAction: { alignItems: 'center', gap: 8, paddingVertical: 16, paddingHorizontal: 8 },
-  quickIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  actions: { flexDirection: 'row', justifyContent: 'space-between' },
   emptyPanel: { paddingHorizontal: 8 },
-  section: { gap: 10 },
-  panel: { padding: 18, gap: 4 },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  upcomingRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
-  upcomingIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  upcomingTitle: { flex: 1 },
 });

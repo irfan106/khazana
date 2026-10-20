@@ -1,6 +1,6 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { FileText, Plus, Search } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 
@@ -29,6 +29,19 @@ export default function DocumentsScreen() {
   const { data: documents, isLoading } = useDocuments();
   const { data: covers = {} } = useDocumentCovers();
   const [filter, setFilter] = useState<DocumentType | 'all'>('all');
+  const { type: requestedType } = useLocalSearchParams<{ type?: DocumentType }>();
+
+  // Opened from Home with a type: show that filter (adjusting state during render, once per request).
+  const [handledType, setHandledType] = useState<string | null>(null);
+  if (requestedType && requestedType !== handledType) {
+    setHandledType(requestedType);
+    setFilter(requestedType);
+  } else if (!requestedType && handledType) {
+    setHandledType(null);
+  }
+  useEffect(() => {
+    if (requestedType && requestedType === handledType) router.setParams({ type: undefined });
+  }, [requestedType, handledType]);
 
   const list = useMemo(() => documents ?? [], [documents]);
   const presentTypes = DOCUMENT_TYPE_ORDER.filter((type) => list.some((doc) => doc.type === type));
