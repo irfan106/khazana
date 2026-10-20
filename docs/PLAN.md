@@ -542,30 +542,34 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 ### Phase 8 — Polish & release candidate
 
-- [ ] Animation pass (catalogue §9), reduced-motion variants
-- [ ] Accessibility pass (labels, dynamic type, contrast)
-- [ ] Performance pass (Skia only on focused card, FlashList, memo, Hermes profiling)
+- [ ] Animation pass (catalogue §9) — needs design sign-off
+- [x] Reduced-motion variants (`useReducedMotion` on every looping/tilt animation; Reanimated respects the system setting)
+- [x] Accessibility: every pressable / switch / icon button labelled; text scaling capped at 1.3×
+- [ ] Contrast: `inkSubtle` on the light canvas is below 4.5:1 — needs design sign-off
+- [x] Performance pass — card stack rebuilt (pure per-frame poses from `from`/`to`/`t`, list-order layering instead of animated zIndex, windowed mounting, React work only at move start/end, momentum flicks, tap lock); Reanimated `ANDROID/IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS` on. Tested with 50–100 cards + 50 documents via Diagnostics → test data. ⏳ Confirm on a release build.
+- [x] Dark theme: neutral black + frosted glass, silver-white accent; "Glass" card look; visible off-switch track
+- [x] Settings reorganised (grouped rows + choice sheets, reminders sheet, card-look sheet with preview); scoped search on Cards and Docs tabs; default card look setting
 - [x] App icon, splash, adaptive icon (`scripts/generate-brand-assets.js`)
 - [ ] Store screenshots
 - [ ] Maestro flows: onboarding, add card, reveal+copy, add document, lock/unlock, backup/restore
-- [ ] Security checklist review (§11)
+- [x] Security checklist review (§11)
 - **Done when:** preview builds on both stores' internal tracks.
 
 ---
 
 ## 11. Security checklist (verify before release)
 
-- [ ] `vault.db` opens only with key (`sqlite3` fails on pulled file)
-- [ ] No plaintext files under `documentDirectory` / `cacheDirectory` after lock
-- [ ] `expo-image` never disk-caches decrypted content
-- [ ] Keychain items `THIS_DEVICE_ONLY`; iOS reinstall wipes stale keys
-- [ ] `android:allowBackup=false`; iOS data protection = complete
-- [ ] App-switcher snapshot shows shield, not data
-- [ ] Screenshots blocked on sensitive screens
-- [ ] Clipboard cleared after timeout
-- [ ] No sensitive values in logs, notifications, search history, crash output
-- [ ] PIN back-off enforced across app restarts (stored in SecureStore)
-- [ ] Backup file undecryptable without passphrase; tamper → import fails cleanly
+- [x] `vault.db` opens only with key — file header on device is random bytes, not `SQLite format 3`
+- [x] No plaintext files under `documentDirectory` / `cacheDirectory` — only encrypted blobs + a 187-byte dev-launcher PNG; capture/temp folders purged on lock and start
+- [x] `expo-image` never disk-caches decrypted content (every decrypted `<Image>` uses `cachePolicy="none"`)
+- [x] Keychain items `WHEN_UNLOCKED_THIS_DEVICE_ONLY`; install guard wipes stale keys
+- [x] `android:allowBackup=false` (generated manifest); iOS `NSFileProtectionComplete` entitlement
+- [x] App-switcher snapshot: FLAG_SECURE (Android, on by default outside dev builds) / PrivacyShield (iOS)
+- [x] Screenshots blocked app-wide via the Block screenshots setting
+- [x] Clipboard cleared after timeout and on lock; copies marked sensitive (Android) / local-only + expiring (iOS) via `modules/secure-clipboard`
+- [x] No sensitive values in logs (no console calls), notifications (tested), search history (digits never stored)
+- [x] PIN back-off enforced across app restarts (attempt state in SecureStore; unit-tested)
+- [x] Backup file undecryptable without passphrase; tamper → import fails cleanly (unit-tested)
 
 ---
 

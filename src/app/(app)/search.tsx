@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { History, Search as SearchIcon, X } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
@@ -24,8 +24,22 @@ import { useDocuments } from '@/hooks/useDocuments';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { searchVault, splitMatch } from '@/utils/search';
 
-/** Search modal: one field, results grouped into Cards and Documents. */
+export type SearchScope = 'cards' | 'documents';
+
+const PLACEHOLDERS: Record<SearchScope | 'all', string> = {
+  all: 'Cards, banks, documents…',
+  cards: 'Search cards — bank, name, last 4…',
+  documents: 'Search documents — type, name, number…',
+};
+
+/**
+ * Search modal: one field, results grouped into Cards and Documents. Opened from the
+ * Cards or Docs tab with a `scope`, it searches only that kind.
+ */
 export default function SearchScreen() {
+  const { scope } = useLocalSearchParams<{ scope?: SearchScope }>();
+  const showCards = scope !== 'documents';
+  const showDocuments = scope !== 'cards';
   const insets = useSafeAreaInsets();
   const { colors, typography, radius } = useTheme();
   const { data: cards = [] } = useCards();
@@ -35,7 +49,13 @@ export default function SearchScreen() {
   const clearRecent = useSettingsStore((state) => state.clearRecentSearches);
   const [query, setQuery] = useState('');
 
-  const results = useMemo(() => searchVault(query, cards, documents), [query, cards, documents]);
+  const results = useMemo(() => {
+    const found = searchVault(query, cards, documents);
+    return {
+      cards: showCards ? found.cards : [],
+      documents: showDocuments ? found.documents : [],
+    };
+  }, [query, cards, documents, showCards, showDocuments]);
   const hasQuery = query.trim().length > 0;
   const nothing = hasQuery && results.cards.length === 0 && results.documents.length === 0;
 
@@ -63,7 +83,7 @@ export default function SearchScreen() {
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={() => addRecent(query)}
-            placeholder="Cards, banks, documents…"
+            placeholder={PLACEHOLDERS[scope ?? 'all']}
             placeholderTextColor={colors.inkSubtle}
             selectionColor={colors.primary}
             cursorColor={colors.primary}
@@ -124,7 +144,11 @@ export default function SearchScreen() {
               No matches
             </Text>
             <Text color="inkMuted" align="center">
-              Try a bank, card name, document type or the last 4 digits.
+              {scope === 'cards'
+                ? 'Try a bank, card name, network or the last 4 digits.'
+                : scope === 'documents'
+                  ? 'Try a document type, title, name or number.'
+                  : 'Try a bank, card name, document type or the last 4 digits.'}
             </Text>
           </Animated.View>
         ) : (

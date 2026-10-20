@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { FileText, Plus } from 'lucide-react-native';
+import { FileText, Plus, Search } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
@@ -52,6 +52,11 @@ export default function DocumentsScreen() {
             </Text>
           )}
         </Animated.View>
+        <IconButton
+          icon={Search}
+          accessibilityLabel="Search documents"
+          onPress={() => router.push({ pathname: '/search', params: { scope: 'documents' } })}
+        />
         <IconButton
           icon={Plus}
           accessibilityLabel="Add document"

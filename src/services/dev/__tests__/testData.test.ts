@@ -1,0 +1,25 @@
+import { addTestData } from '../testData';
+
+jest.mock('../../documents', () => ({
+  attachDocumentFiles: jest.fn(async (_id: string, sources: unknown[]) => sources),
+  removeDocument: jest.fn(),
+}));
+jest.mock('../../storage/tempFiles', () => ({
+  writeTempFile: jest.fn(() => ({ uri: 'file:///cache/seed' })),
+}));
+jest.mock('../../repositories', () => ({
+  repositories: () => ({
+    cards: { create: jest.fn() },
+    documents: { create: jest.fn((input: { title: string }) => ({ id: 'doc', ...input })) },
+  }),
+}));
+
+describe('addTestData', () => {
+  it('generates 50 valid cards and 50 valid documents', async () => {
+    await expect(addTestData({ cards: 50, documents: 50 })).resolves.toEqual({
+      cards: 50,
+      documents: 50,
+      files: expect.any(Number),
+    });
+  }, 60_000);
+});

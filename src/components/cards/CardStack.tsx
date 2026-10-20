@@ -1,15 +1,16 @@
 import { Copy, Eye, EyeOff, type LucideIcon, Snowflake } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { memo, useEffect, useMemo } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Fragment, memo, useEffect, useMemo, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  cancelAnimation,
+  useAnimatedReaction,
+  Easing,
   interpolate,
   type SharedValue,
-  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -20,7 +21,6 @@ import {
   DEFAULT_CARD_THEME,
   easing,
   PressableScale,
-  spring,
   Text,
   useTheme,
 } from '@/design-system';
@@ -60,6 +60,8 @@ interface CardStackProps extends CardStackActions {
   bottomInset: number;
   focusedId: string | null;
   onFocusChange: (id: string) => void;
+  /** Move the stack to a card from outside (new card, reminder link). Bump `key` to repeat. */
+  jumpRequest?: { id: string; key: number } | null;
   revealed: RevealedCard | null;
 }
 
@@ -72,6 +74,45 @@ const STRIP_REVEAL = 64;
 const TRAY_WIDTH = 168;
 const TRAY_OPEN_THRESHOLD = 60;
 const DETAILS_PULL = 32;
+/**
+ * Only cards near the focus are mounted (the rest are fully faded out anyway), so a
+ * wallet with dozens of cards mounts and re-renders as cheaply as one with ten.
+ */
+const MOUNT_BEFORE = 5;
+const MOUNT_AFTER = 7;
+/**
+ * Flicks carry momentum like a scrolling list: the stack coasts `speed × MOMENTUM_TIME`
+ * cards and eases to rest on a card — a gentle flick moves one, a hard one 20+.
+ */
+const MOMENTUM_TIME = 0.6;
+/** Coast duration; with a quadratic ease-out this matches the finger's speed at release. */
+const MOMENTUM_DURATION = MOMENTUM_TIME * 2000;
+/** Below this many cards of momentum, a flick is a single step. */
+const MOMENTUM_MIN = 1.5;
+/** Releases slower than this (cards/s) just settle on the nearest card. */
+const FLICK_SPEED = 2;
+/**
+ * Cards no longer near the front stay mounted until the stack has been still this long,
+ * so unmounting never coincides with landing or with the next swipe.
+ */
+const IDLE_TRIM_MS = 2000;
+/**
+ * While coasting, cards are mounted in small batches this far ahead of the glide
+ * (on top of the usual margin) instead of all at once at release.
+ */
+const COAST_BATCH = 4;
+const COAST_LOOKAHEAD = 6;
+/** Moves longer than this many cards (that aren't momentum) cut instead of gliding. */
+const FAR_MOVE = 30;
+/** One step (tap, light flick, settle): the whole choreography fits in this time. */
+const MOVE_MS = 400;
+/**
+ * Multi-card steps: cards making way finish in the first MAKE_WAY share of the move;
+ * the arriving card starts ARRIVE_AT into it, so the way is clear when it comes.
+ */
+const MAKE_WAY = 0.7;
+const ARRIVE_AT = 0.18;
+const glide = Easing.bezierFn(0.2, 0.8, 0.2, 1);
 
 interface Metrics {
   cardHeight: number;
@@ -105,6 +146,47 @@ function computeMetrics(
   return { cardHeight, top, topStep, center, bottom, bottomStep, pocketTop };
 }
 
+/**
+ * Where card `index` sits when the stack is at position `at`. Shared by rendering and
+ * tap hit-testing so both always agree.
+ *
+ * There is no animated stacking: cards are drawn in list order, so a later card always
+ * covers an earlier one. That is exactly the deck's layering — each waiting strip over
+ * the one before it, nearer pile cards on top, a card coming forward rising over the
+ * cards it passes, a card going back slipping behind the deck — and it never changes,
+ * so nothing can pop over anything mid-motion.
+ */
+function poseFor(index: number, at: number, m: Metrics): { y: number; opacity: number } {
+  'worklet';
+  const d = index - at;
+  if (d >= 1) {
+    const k = d - 1;
+    return {
+      y: m.bottom + Math.min(k, 4) * m.bottomStep,
+      opacity: k > 3.6 ? Math.max(0, 4.6 - k) : 1,
+    };
+  }
+  if (d >= 0) return { y: m.center + (m.bottom - m.center) * d, opacity: 1 };
+  if (d > -1) {
+    const t = -d;
+    return { y: m.center + (m.top - m.center) * t - Math.sin(t * Math.PI) * 8, opacity: 1 };
+  }
+  const k = -d - 1;
+  return {
+    y: m.top - Math.min(k, 2.6) * m.topStep,
+    opacity: k > 2.6 ? Math.max(0, 3.6 - k) : 1,
+  };
+}
+
+/** Darkening for a card d positions from the focus. */
+function dimFor(d: number): number {
+  'worklet';
+  return d < 0
+    ? Math.min(0.1 + Math.max(-d - 1, 0) * 0.12, 0.45) * Math.min(-d, 1)
+    : // Waiting cards recede slightly, more the further back they are.
+      Math.min(d, 1) * 0.14 + Math.max(d - 1, 0) * 0.06;
+}
+
 export function toFaceData(card: CardSummary): CardFaceData {
   return {
     issuer: card.nickname || card.issuer,
@@ -127,6 +209,7 @@ export function CardStack({
   bottomInset,
   focusedId,
   onFocusChange,
+  jumpRequest,
   revealed,
   onToggleReveal,
   onCopy,
@@ -147,66 +230,227 @@ export function CardStack({
   );
   const focused = cards[focusedIndex] ?? null;
 
-  const progress = useSharedValue(focusedIndex);
-  const dragStart = useSharedValue(0);
+  /**
+   * Motion model — three numbers drive every card, so they can never disagree:
+   *  - `to`: where the stack is (live while dragging or coasting, fractional then);
+   *  - `from` + `t`: during a step, cards blend from their places at `from` (t = 0)
+   *    to their places at `to` (t = 1). Each card's pose is a pure function of these,
+   *    computed fresh every frame; no card keeps animation state of its own.
+   */
+  const from = useSharedValue(focusedIndex);
+  const to = useSharedValue(focusedIndex);
+  const t = useSharedValue(1);
+  /** The card a step brings forward, and how many cards the step spans. */
+  const arriving = useSharedValue(-1);
+  const span = useSharedValue(0);
+  /** `to` is being driven by the finger or by momentum. */
+  const dragging = useSharedValue(false);
+  const coasting = useSharedValue(false);
+  const coastDirection = useSharedValue(0);
+  const dragBase = useSharedValue(focusedIndex);
+  const dragOffset = useSharedValue(0);
+  const dragFrom = useSharedValue(focusedIndex);
+  /** True from a tap until its step lands — further taps are ignored meanwhile. */
+  const tapLocked = useSharedValue(false);
   /** Horizontal offset of the focused card: −TRAY_WIDTH (tray open) … 0 … + (pull for details). */
   const shiftX = useSharedValue(0);
   const shiftStart = useSharedValue(0);
   const tilt = useTilt();
 
-  useEffect(() => {
-    if (Math.round(progress.get()) !== focusedIndex) {
-      progress.set(withSpring(focusedIndex, spring.stack));
-    }
-  }, [focusedIndex, progress]);
+  /**
+   * Cards from `from` to `to` (plus margins) are mounted. It widens up front to cover a
+   * long move's whole path, and narrows again once the stack has landed. React work
+   * (this, and the header) only happens at the start and end of a move, never midway.
+   */
+  const [range, setRange] = useState({ from: focusedIndex, to: focusedIndex });
 
+  /** Mounts a path ahead of time; moves within the margins cause no React work at all. */
+  const ensureMounted = (a: number, b: number) => {
+    setRange((current) =>
+      a >= current.from - MOUNT_BEFORE + 1 && b <= current.to + MOUNT_AFTER - 2
+        ? current
+        : { from: Math.min(current.from, a), to: Math.max(current.to, b) },
+    );
+  };
+
+  /** Trims the mounted cards back to the front's neighbourhood once nothing is moving. */
+  const trimTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleTrim = () => {
+    if (trimTimer.current) clearTimeout(trimTimer.current);
+    trimTimer.current = setTimeout(function trim() {
+      if (dragging.get() || coasting.get() || t.get() < 1) {
+        trimTimer.current = setTimeout(trim, IDLE_TRIM_MS);
+        return;
+      }
+      trimTimer.current = null;
+      const index = Math.round(to.get());
+      setRange((current) =>
+        current.from === index && current.to === index ? current : { from: index, to: index },
+      );
+    }, IDLE_TRIM_MS);
+  };
+  useEffect(
+    () => () => {
+      if (trimTimer.current) clearTimeout(trimTimer.current);
+    },
+    [],
+  );
+
+  const settled = (index: number) => {
+    const card = cards[index];
+    if (card && card.id !== focusedId) onFocusChange(card.id);
+    scheduleTrim();
+  };
+
+  const tick = () => haptics.selection();
+  const clampIndex = (index: number) => {
+    'worklet';
+    return Math.min(maxIndex, Math.max(0, index));
+  };
+
+  /** Lands the stack on `index` once nothing is driving it any more. */
+  const land = (index: number) => {
+    'worklet';
+    tapLocked.set(false);
+    scheduleOnRN(settled, index);
+  };
+
+  /** A step: blend every card from where it is now to its place with `index` in front. */
+  const stepTo = (index: number) => {
+    'worklet';
+    const start = to.get();
+    if (Math.round(start) !== index) scheduleOnRN(tick);
+    const distance = Math.abs(index - start);
+    if (distance > FAR_MOVE) {
+      // Far jumps (reminder link, new card) cut to the destination.
+      cancelAnimation(t);
+      from.set(index);
+      to.set(index);
+      t.set(1);
+      arriving.set(-1);
+      land(index);
+      return;
+    }
+    scheduleOnRN(
+      ensureMounted,
+      Math.min(Math.floor(start), index),
+      Math.max(Math.ceil(start), index),
+    );
+    dragging.set(false);
+    coasting.set(false);
+    from.set(start);
+    to.set(index);
+    arriving.set(index);
+    span.set(distance);
+    t.set(0);
+    t.set(
+      withTiming(1, { duration: MOVE_MS, easing: Easing.linear }, (finished) => {
+        if (finished && !dragging.get() && !coasting.get()) land(index);
+      }),
+    );
+  };
+
+  // Outside requests (a new card, a reminder link).
+  const jumpKey = jumpRequest?.key;
+  const jumpId = jumpRequest?.id;
   useEffect(() => {
-    if (progress.get() > maxIndex) progress.set(withSpring(maxIndex, spring.stack));
-  }, [maxIndex, progress]);
+    if (jumpKey == null) return;
+    const index = cards.findIndex((card) => card.id === jumpId);
+    if (index >= 0) stepTo(index);
+    // Only a new request moves the stack; later card changes don't replay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jumpKey]);
+
+  // Cards removed or reordered: keep the focused card in front.
+  const knownCards = useRef(cards);
+  useEffect(() => {
+    if (knownCards.current === cards) return;
+    knownCards.current = cards;
+    const index = Math.min(focusedIndex, maxIndex);
+    if (!dragging.get() && !coasting.get() && to.get() !== index) stepTo(index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cards]);
+
+  // While coasting, keep mounting a little ahead of the glide, a few cards at a time.
+  useAnimatedReaction(
+    () => (coasting.get() ? Math.floor(to.get() / COAST_BATCH) : null),
+    (batch, previous) => {
+      if (batch === null || batch === previous) return;
+      const at = Math.round(to.get());
+      const ahead = clampIndex(at + coastDirection.get() * COAST_LOOKAHEAD);
+      scheduleOnRN(ensureMounted, Math.min(at, ahead), Math.max(at, ahead));
+    },
+  );
 
   const closeTray = () => {
     shiftX.set(withTiming(0, { duration: 220, easing: easing.standard }));
-  };
-
-  const reportFocus = (index: number) => {
-    const card = cards[index];
-    if (card && card.id !== focusedId) {
-      haptics.selection();
-      onFocusChange(card.id);
-    }
   };
 
   const openDetails = () => {
     if (focused) onOpenDetails(focused);
   };
 
-  useAnimatedReaction(
-    () => Math.round(progress.get()),
-    (index, previous) => {
-      if (previous !== null && index !== previous) scheduleOnRN(reportFocus, index);
-    },
-  );
+  const release = (velocityY: number) => {
+    'worklet';
+    if (!dragging.get()) return;
+    dragging.set(false);
+    const at = to.get();
+    // Cards per second, positive toward the back of the stack.
+    const velocity = -velocityY / dragDistance;
+    const coast = velocity * MOMENTUM_TIME;
+    if (Math.abs(velocity) >= FLICK_SPEED && Math.abs(coast) >= MOMENTUM_MIN) {
+      // Momentum: coast through the cards like a list, easing out onto a card.
+      const end = clampIndex(Math.round(at + coast));
+      // Only the first stretch is mounted now; the rest follows in batches (see below).
+      coastDirection.set(Math.sign(end - at));
+      const ahead = clampIndex(Math.round(at) + coastDirection.get() * COAST_LOOKAHEAD);
+      scheduleOnRN(ensureMounted, Math.min(Math.floor(at), ahead), Math.max(Math.ceil(at), ahead));
+      coasting.set(true);
+      to.set(
+        withTiming(
+          end,
+          { duration: MOMENTUM_DURATION, easing: Easing.out(Easing.quad) },
+          (finished) => {
+            if (!finished) return;
+            coasting.set(false);
+            scheduleOnRN(tick);
+            if (t.get() >= 1) land(end);
+          },
+        ),
+      );
+      return;
+    }
+    if (Math.abs(velocity) >= FLICK_SPEED) {
+      // A light flick: one card in its direction (or as far as it was dragged).
+      const dragged = Math.round(Math.abs(at - dragFrom.get()));
+      stepTo(clampIndex(dragFrom.get() + Math.sign(velocity) * Math.max(1, dragged)));
+      return;
+    }
+    stepTo(clampIndex(Math.round(at)));
+  };
 
   const vertical = Gesture.Pan()
     .activeOffsetY([-10, 10])
     .failOffsetX([-14, 14])
-    .onBegin(() => {
-      dragStart.set(progress.get());
-    })
-    .onStart(() => {
+    .onStart((event) => {
+      // Take over from wherever the stack is — mid-coast, mid-step or at rest. A step
+      // in progress keeps blending toward the finger, so nothing jumps.
+      cancelAnimation(to);
+      coasting.set(false);
+      dragBase.set(to.get());
+      dragFrom.set(Math.round(to.get()));
+      dragOffset.set(event.translationY);
+      dragging.set(true);
       shiftX.set(withTiming(0, { duration: 160 }));
     })
     .onUpdate((event) => {
-      let next = dragStart.get() - event.translationY / dragDistance;
+      let next = dragBase.get() - (event.translationY - dragOffset.get()) / dragDistance;
       if (next < 0) next *= 0.3;
       if (next > maxIndex) next = maxIndex + (next - maxIndex) * 0.3;
-      progress.set(next);
+      to.set(next);
     })
-    .onEnd((event) => {
-      const velocity = -event.velocityY / dragDistance;
-      const target = Math.min(maxIndex, Math.max(0, Math.round(progress.get() + velocity * 0.14)));
-      progress.set(withSpring(target, { ...spring.stack, velocity }));
-    });
+    // Runs for every activated pan, completed or cancelled.
+    .onEnd((event) => release(event.velocityY));
 
   const horizontal = Gesture.Pan()
     .activeOffsetX([-12, 12])
@@ -234,7 +478,66 @@ export function CardStack({
       shiftX.set(withTiming(open ? -TRAY_WIDTH : 0, { duration: 240, easing: easing.standard }));
     });
 
-  const gesture = Gesture.Race(vertical, horizontal);
+  // Cards overlap and their stacking order is animated, which native touch targeting
+  // doesn't follow — so taps are resolved here, from the same poses that draw the cards.
+  const tap = Gesture.Tap()
+    .maxDistance(10)
+    .onEnd((event, success) => {
+      if (!success || tapLocked.get()) return;
+      if (coasting.get()) {
+        // A tap while coasting stops the stack on the nearest card.
+        cancelAnimation(to);
+        coasting.set(false);
+        stepTo(clampIndex(Math.round(to.get())));
+        return;
+      }
+      if (t.get() < 1) return;
+      if (shiftX.get() < 0) {
+        // Tray open: its buttons handle their own presses; anywhere else closes it.
+        const onTray =
+          event.x > width - TRAY_WIDTH &&
+          event.y > metrics.center &&
+          event.y < metrics.center + metrics.cardHeight;
+        if (!onTray) shiftX.set(withTiming(0, { duration: 220, easing: easing.standard }));
+        return;
+      }
+      const at = Math.round(to.get());
+      // Later cards are drawn over earlier ones, so the last match is the one on top.
+      let hit = -1;
+      for (
+        let index = Math.max(0, at - MOUNT_BEFORE);
+        index <= Math.min(maxIndex, at + MOUNT_AFTER);
+        index++
+      ) {
+        const pose = poseFor(index, at, metrics);
+        if (pose.opacity > 0.1 && event.y >= pose.y && event.y <= pose.y + metrics.cardHeight) {
+          hit = index;
+        }
+      }
+      if (hit < 0) return;
+      if (hit === at) {
+        scheduleOnRN(revealAt, hit);
+        return;
+      }
+      tapLocked.set(true);
+      stepTo(hit);
+    });
+
+  const gesture = Gesture.Race(vertical, horizontal, tap);
+
+  const selectCard = (index: number) => stepTo(index);
+
+  function revealAt(index: number) {
+    const card = cards[index];
+    if (card) onToggleReveal(card);
+  }
+
+  function revealFocused() {
+    if (focused) onToggleReveal(focused);
+  }
+
+  const firstMounted = Math.max(0, range.from - MOUNT_BEFORE);
+  const mounted = cards.slice(firstMounted, range.to + MOUNT_AFTER + 1);
 
   const runAction = (action: (card: CardSummary) => void) => {
     if (!focused) return;
@@ -245,41 +548,44 @@ export function CardStack({
   return (
     <GestureDetector gesture={gesture}>
       <View style={[styles.viewport, { height }]}>
-        {focused && (
-          <ActionTray
-            top={metrics.center}
-            height={metrics.cardHeight}
-            shiftX={shiftX}
-            revealed={revealed?.id === focused.id}
-            frozen={focused.isFrozen}
-            onReveal={() => runAction(onToggleReveal)}
-            onCopy={() => runAction(onCopy)}
-            onFreeze={() => runAction(onToggleFreeze)}
-          />
-        )}
-        {cards.map((card, index) => (
-          <StackedCard
-            key={card.id}
-            card={card}
-            index={index}
-            progress={progress}
-            shiftX={card.id === focused?.id ? shiftX : undefined}
-            metrics={metrics}
-            width={width}
-            focused={card.id === focused?.id}
-            tilt={card.id === focused?.id ? tilt : undefined}
-            revealed={card.id === focused?.id && revealed?.id === card.id ? revealed : null}
-            onPress={() => {
-              if (card.id !== focused?.id) {
-                progress.set(withSpring(index, spring.stack));
-              } else if (shiftX.get() !== 0) {
-                closeTray();
-              } else {
-                onToggleReveal(card);
-              }
-            }}
-          />
-        ))}
+        {mounted.map((card, offset) => {
+          const index = firstMounted + offset;
+          const isFront = card.id === focused?.id;
+          return (
+            <Fragment key={card.id}>
+              {isFront && (
+                // Drawn right under the front card: above the pile, revealed when it slides.
+                <ActionTray
+                  top={metrics.center}
+                  height={metrics.cardHeight}
+                  shiftX={shiftX}
+                  revealed={revealed?.id === card.id}
+                  frozen={card.isFrozen}
+                  onReveal={() => runAction(onToggleReveal)}
+                  onCopy={() => runAction(onCopy)}
+                  onFreeze={() => runAction(onToggleFreeze)}
+                />
+              )}
+              <StackedCard
+                card={card}
+                index={index}
+                from={from}
+                to={to}
+                t={t}
+                arriving={arriving}
+                span={span}
+                shiftX={card.id === focused?.id ? shiftX : undefined}
+                metrics={metrics}
+                width={width}
+                focused={card.id === focused?.id}
+                tilt={card.id === focused?.id ? tilt : undefined}
+                revealed={card.id === focused?.id && revealed?.id === card.id ? revealed : null}
+                onSelect={selectCard}
+                onActivateFocused={isFront ? revealFocused : undefined}
+              />
+            </Fragment>
+          );
+        })}
         {/* Wallet pocket: waiting cards slip into the background instead of showing whole. */}
         <LinearGradient
           pointerEvents="none"
@@ -380,82 +686,102 @@ function TrayButton({
   );
 }
 
+/**
+ * A card's pose at this instant — a pure function of the stack's motion values, so every
+ * card always agrees with every other and with the hit-test.
+ */
+function cardPose(
+  index: number,
+  from: number,
+  to: number,
+  t: number,
+  arriving: number,
+  span: number,
+  m: Metrics,
+): { y: number; opacity: number; dim: number } {
+  'worklet';
+  const end = poseFor(index, to, m);
+  if (t >= 1) return { ...end, dim: dimFor(index - to) };
+  const start = poseFor(index, from, m);
+  // Multi-card steps: cards make way first, then the arriving card comes forward.
+  let local = t;
+  if (span > 1.5) {
+    local = index === arriving ? (t - ARRIVE_AT) / (1 - ARRIVE_AT) : t / MAKE_WAY;
+  }
+  const k = glide(Math.min(1, Math.max(0, local)));
+  return {
+    y: start.y + (end.y - start.y) * k,
+    opacity: start.opacity + (end.opacity - start.opacity) * k,
+    dim: dimFor(index - from) + (dimFor(index - to) - dimFor(index - from)) * k,
+  };
+}
+
 const StackedCard = memo(function StackedCard({
   card,
   index,
-  progress,
+  from,
+  to,
+  t,
+  arriving,
+  span,
   shiftX,
   metrics,
   width,
   focused,
   tilt,
   revealed,
-  onPress,
+  onSelect,
+  onActivateFocused,
 }: {
   card: CardSummary;
   index: number;
-  progress: SharedValue<number>;
+  from: SharedValue<number>;
+  to: SharedValue<number>;
+  t: SharedValue<number>;
+  arriving: SharedValue<number>;
+  span: SharedValue<number>;
   shiftX?: SharedValue<number>;
   metrics: Metrics;
   width: number;
   focused: boolean;
   tilt?: Tilt;
   revealed: RevealedCard | null;
-  onPress: () => void;
+  /** Stable across renders so waiting cards skip re-rendering when focus moves. */
+  onSelect: (index: number) => void;
+  onActivateFocused?: () => void;
 }) {
   const { shadows } = useTheme();
-  const { top, topStep, center, bottom, bottomStep } = metrics;
   const radius = 24 * (width / 340);
 
   const poseStyle = useAnimatedStyle(() => {
-    const d = index - progress.get();
-    let y: number;
-    let z: number;
-    let opacity = 1;
-
-    if (d >= 1) {
-      const k = d - 1;
-      y = bottom + Math.min(k, 4) * bottomStep;
-      z = 100 + d;
-      opacity = k > 3.6 ? Math.max(0, 4.6 - k) : 1;
-    } else if (d >= 0) {
-      y = center + (bottom - center) * d;
-      // Stays behind the next strip only while still in the pile, then comes out in front.
-      z = d > 0.85 ? 100 + d : 300 - d;
-    } else if (d > -1) {
-      const t = -d;
-      y = center + (top - center) * t - Math.sin(t * Math.PI) * 8;
-      z = 290 - t;
-    } else {
-      const k = -d - 1;
-      y = top - Math.min(k, 2.6) * topStep;
-      z = 200 + d;
-      opacity = k > 2.6 ? Math.max(0, 3.6 - k) : 1;
-    }
-
+    const pose = cardPose(
+      index,
+      from.get(),
+      to.get(),
+      t.get(),
+      arriving.get(),
+      span.get(),
+      metrics,
+    );
     const x = shiftX ? shiftX.get() : 0;
     return {
-      zIndex: Math.round(z * 10),
-      opacity,
-      transform: [{ translateY: y }, { translateX: x }, { rotate: `${x * 0.012}deg` }],
+      opacity: pose.opacity,
+      transform: [{ translateY: pose.y }, { translateX: x }, { rotate: `${x * 0.012}deg` }],
     };
   });
 
-  const dimStyle = useAnimatedStyle(() => {
-    const d = index - progress.get();
-    return {
-      opacity:
-        d < 0
-          ? Math.min(0.1 + Math.max(-d - 1, 0) * 0.12, 0.45) * Math.min(-d, 1)
-          : // Waiting cards recede slightly, more the further back they are.
-            Math.min(d, 1) * 0.14 + Math.max(d - 1, 0) * 0.06,
-    };
-  });
+  const dimStyle = useAnimatedStyle(() => ({
+    opacity: cardPose(index, from.get(), to.get(), t.get(), arriving.get(), span.get(), metrics)
+      .dim,
+  }));
 
   return (
     <Animated.View style={[styles.card, poseStyle]}>
-      <Pressable
+      <View
+        accessible
         accessibilityRole="button"
+        accessibilityActions={[{ name: 'activate' }]}
+        onAccessibilityAction={() => (onActivateFocused ? onActivateFocused() : onSelect(index))}
         accessibilityLabel={`${card.nickname || card.issuer}, ending ${card.last4}`}
         accessibilityHint={
           !focused
@@ -464,7 +790,6 @@ const StackedCard = memo(function StackedCard({
               ? 'Hides the card number'
               : 'Shows the card number. Swipe left for actions, right for details.'
         }
-        onPress={onPress}
         style={[{ borderRadius: radius }, focused && shadows.lifted]}
       >
         <CardFace
@@ -481,7 +806,7 @@ const StackedCard = memo(function StackedCard({
           pointerEvents="none"
           style={[StyleSheet.absoluteFill, styles.dim, { borderRadius: radius }, dimStyle]}
         />
-      </Pressable>
+      </View>
     </Animated.View>
   );
 });
@@ -497,7 +822,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    zIndex: 2950,
   },
   trayItem: { alignItems: 'center', gap: 6, width: 52 },
   trayIcon: {

@@ -1,0 +1,10 @@
+{
+  "name": "secure-clipboard",
+  "version": "0.1.0",
+  "description": "Copies secrets to the clipboard marked sensitive (Android) or local-only with expiry (iOS)",
+  "main": "index.ts",
+  "license": "UNLICENSED",
+  "author": "Vaultlet",
+  "homepage": "https://github.com/irfan106/khazana",
+  "private": true
+}

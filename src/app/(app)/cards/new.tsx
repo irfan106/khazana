@@ -15,6 +15,7 @@ import {
 } from '@/design-system';
 import { useTakeScannedCard } from '@/hooks/useCardScan';
 import { useCardMutations } from '@/hooks/useCards';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { formatCardNumber } from '@/utils/cardNetwork';
 import { type CardFormValues, emptyCardForm, toNewCardInput } from '@/validation/cardSchema';
 
@@ -22,11 +23,12 @@ export default function NewCardScreen() {
   const toast = useToast();
   const { create } = useCardMutations();
   const takeScan = useTakeScannedCard();
+  const defaultTheme = useSettingsStore((state) => state.defaultCardThemeId) || DEFAULT_CARD_THEME;
 
   // A scan result (if we came from the camera) prefills the form once, for review.
   const [initial] = useState<{ values: CardFormValues; scanned: boolean }>(() => {
     const scan = takeScan();
-    const empty = emptyCardForm(DEFAULT_CARD_THEME);
+    const empty = emptyCardForm(defaultTheme);
     if (!scan?.number) return { values: empty, scanned: false };
     const network = scan.network ?? 'other';
     return {
@@ -38,7 +40,7 @@ export default function NewCardScreen() {
         expiry: scan.expiry ?? '',
         holderName: scan.holderName ?? '',
         issuer: scan.issuer ?? '',
-        themeId: (scan.issuer && themeForBank(scan.issuer)) || DEFAULT_CARD_THEME,
+        themeId: (scan.issuer && themeForBank(scan.issuer)) || defaultTheme,
       },
     };
   });

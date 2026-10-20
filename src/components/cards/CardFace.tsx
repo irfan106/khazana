@@ -47,6 +47,7 @@ export const CardFace = memo(function CardFace({ data, theme, width, tilt, style
       style={[
         styles.card,
         { width, height, borderRadius: radius.card * scale, padding: 20 * scale },
+        theme.edge && { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: theme.edge },
         style,
       ]}
     >

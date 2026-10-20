@@ -1,7 +1,7 @@
 /**
  * Semantic color tokens. Components read these via `useTheme().colors` — never raw hex.
  * Light: misty blue-grey canvas, navy primary, frosted white glass.
- * Dark: deep navy night, same glass language.
+ * Dark: neutral black, frosted white glass, silver-white accent.
  */
 export interface ColorTokens {
   /** Screen background (top of gradient). */
@@ -14,6 +14,8 @@ export interface ColorTokens {
   surfaceStrong: string;
   /** Recessed wells (progress tracks, pressed rows). */
   surfaceSunken: string;
+  /** Track of an "off" switch — must stay visible on glass panels. */
+  switchOff: string;
   /** Glass hairline border (light edge). */
   glassBorder: string;
   /** Neutral divider. */
@@ -50,6 +52,7 @@ export const lightColors: ColorTokens = {
   surface: 'rgba(255,255,255,0.62)',
   surfaceStrong: '#FFFFFF',
   surfaceSunken: 'rgba(15,27,45,0.06)',
+  switchOff: 'rgba(15,27,45,0.06)',
   glassBorder: 'rgba(255,255,255,0.75)',
   hairline: 'rgba(15,27,45,0.08)',
 
@@ -76,32 +79,35 @@ export const lightColors: ColorTokens = {
 };
 
 export const darkColors: ColorTokens = {
-  canvas: '#0B1220',
-  canvasDeep: '#16223A',
-  surface: 'rgba(36,50,78,0.55)',
-  surfaceStrong: '#18233A',
-  surfaceSunken: 'rgba(255,255,255,0.06)',
-  glassBorder: 'rgba(255,255,255,0.10)',
+  // Neutral black, no blue cast; panels are frosted white glass with a faint light edge.
+  canvas: '#050506',
+  canvasDeep: '#0E0E10',
+  surface: 'rgba(255,255,255,0.07)',
+  surfaceStrong: '#18181A',
+  surfaceSunken: 'rgba(255,255,255,0.05)',
+  switchOff: 'rgba(255,255,255,0.22)',
+  glassBorder: 'rgba(255,255,255,0.12)',
   hairline: 'rgba(255,255,255,0.08)',
 
-  ink: '#E8EEF7',
-  inkMuted: '#8C9AB3',
-  inkSubtle: '#5E6B82',
-  inkInverse: '#0B1220',
+  ink: '#F5F5F7',
+  inkMuted: '#A1A1A6',
+  inkSubtle: '#6E6E73',
+  inkInverse: '#0A0A0B',
 
-  primary: '#7FA2DB',
-  primaryPressed: '#6A8DC7',
-  onPrimary: '#0B1220',
-  primarySoft: 'rgba(127,162,219,0.14)',
+  // Silver-white accent: primary buttons are white with black text.
+  primary: '#F2F2F4',
+  primaryPressed: '#D4D4D8',
+  onPrimary: '#0A0A0B',
+  primarySoft: 'rgba(255,255,255,0.10)',
 
-  success: '#5BC39A',
-  successSoft: 'rgba(91,195,154,0.14)',
+  success: '#4CD38A',
+  successSoft: 'rgba(76,211,138,0.14)',
   warning: '#E3AE5B',
   warningSoft: 'rgba(227,174,91,0.14)',
   danger: '#E8776B',
   dangerSoft: 'rgba(232,119,107,0.14)',
 
-  backdrop: 'rgba(0,0,0,0.55)',
+  backdrop: 'rgba(0,0,0,0.6)',
   shadow: '#000000',
-  shimmer: 'rgba(255,255,255,0.08)',
+  shimmer: 'rgba(255,255,255,0.06)',
 };

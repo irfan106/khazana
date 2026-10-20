@@ -33,11 +33,7 @@ export function Switch({ value, onValueChange, accessibilityLabel, disabled }: S
   }, [value, progress]);
 
   const trackStyle = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(
-      progress.get(),
-      [0, 1],
-      [colors.surfaceSunken, colors.primary],
-    ),
+    backgroundColor: interpolateColor(progress.get(), [0, 1], [colors.switchOff, colors.primary]),
   }));
   const thumbStyle = useAnimatedStyle(() => ({
     transform: [

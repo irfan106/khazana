@@ -19,7 +19,7 @@ const variantSuffix = IS_DEV ? '.dev' : IS_PREVIEW ? '.preview' : '';
 const variantName = IS_DEV ? `${APP_NAME} Dev` : IS_PREVIEW ? `${APP_NAME} Preview` : APP_NAME;
 
 const CANVAS_LIGHT = '#EEF2F7';
-const CANVAS_DARK = '#0B1220';
+const CANVAS_DARK = '#050506';
 
 /** @type {import('expo/config').ExpoConfig} */
 const config = {

@@ -25,11 +25,13 @@ interface TabBarProps extends BottomTabBarProps {
 }
 
 const BAR_HEIGHT = 72;
-const BUTTON_SIZE = 62;
+const BUTTON_SIZE = 68;
 /** Ring of bar surface around the "+" button. */
 const HUMP_GAP = 6;
 /** Width of the smooth shoulders where the bar rises into the hump. */
-const HUMP_SHOULDER = 18;
+const HUMP_SHOULDER = 16;
+/** Where each shoulder joins the dome: this far above the bar's top edge. */
+const HUMP_JOIN_RISE = 7;
 /** Button centre sits this far below the bar's top edge. */
 const BUTTON_TOP_OFFSET = 16;
 /** Radius of the dome that wraps over the button. */
@@ -39,6 +41,8 @@ const HUMP_RISE = HUMP_R - BUTTON_TOP_OFFSET;
 
 /**
  * Pill whose top edge rises into a dome that wraps over the centre button.
+ * The outline only ever climbs: each shoulder curves up from the top edge and meets
+ * the dome above it, tangent to the circle — no dip down beside the button.
  * Coordinates are shifted down by HUMP_RISE so the dome fits inside the SVG.
  */
 function humpedBarPath(width: number, height: number): string {
@@ -46,15 +50,24 @@ function humpedBarPath(width: number, height: number): string {
   const r = height / 2;
   const cx = width / 2;
   const cy = top + BUTTON_TOP_OFFSET;
-  const left = cx - HUMP_R - HUMP_SHOULDER;
-  const right = cx + HUMP_R + HUMP_SHOULDER;
+  // Join point on the dome, HUMP_JOIN_RISE above the top edge.
+  const joinDy = BUTTON_TOP_OFFSET + HUMP_JOIN_RISE;
+  const joinDx = Math.sqrt(HUMP_R * HUMP_R - joinDy * joinDy);
+  const joinY = cy - joinDy;
+  // Circle tangent at the join (pointing up-right on the left side), unit length.
+  const tx = joinDy / HUMP_R;
+  const ty = -joinDx / HUMP_R;
+  // Pull of the curve's second control point back along that tangent, chosen so it
+  // stays level with the top edge (never below it).
+  const pull = HUMP_JOIN_RISE / -ty;
+  const left = cx - joinDx - HUMP_SHOULDER;
+  const right = cx + joinDx + HUMP_SHOULDER;
   return [
     `M ${r} ${top}`,
     `L ${left} ${top}`,
-    // Shoulder: leave the top edge flat, arrive vertical at the dome's side.
-    `C ${left + HUMP_SHOULDER * 0.7} ${top} ${cx - HUMP_R} ${cy + 6} ${cx - HUMP_R} ${cy}`,
-    `A ${HUMP_R} ${HUMP_R} 0 0 1 ${cx + HUMP_R} ${cy}`,
-    `C ${cx + HUMP_R} ${cy + 6} ${right - HUMP_SHOULDER * 0.7} ${top} ${right} ${top}`,
+    `C ${left + HUMP_SHOULDER * 0.6} ${top} ${cx - joinDx - tx * pull} ${joinY - ty * pull} ${cx - joinDx} ${joinY}`,
+    `A ${HUMP_R} ${HUMP_R} 0 0 1 ${cx + joinDx} ${joinY}`,
+    `C ${cx + joinDx + tx * pull} ${joinY - ty * pull} ${right - HUMP_SHOULDER * 0.6} ${top} ${right} ${top}`,
     `L ${width - r} ${top}`,
     `A ${r} ${r} 0 0 1 ${width - r} ${top + height}`,
     `L ${r} ${top + height}`,
@@ -125,7 +138,7 @@ export function TabBar({ state, navigation, onAdd }: TabBarProps) {
               onPress={onAdd}
               style={[styles.addButton, { backgroundColor: colors.primary }, shadows.lifted]}
             >
-              <Plus size={28} color={colors.onPrimary} strokeWidth={1.8} />
+              <Plus size={30} color={colors.onPrimary} strokeWidth={1.8} />
             </PressableScale>
           </View>
         </View>

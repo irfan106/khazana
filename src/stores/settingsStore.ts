@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { IS_DEV_VARIANT } from '@/constants/config';
-import type { ThemePreference } from '@/design-system';
+import { DEFAULT_CARD_THEME, type ThemePreference } from '@/design-system';
 import { preferencesStateStorage } from '@/services/storage/preferences';
 import { isStorableSearch } from '@/utils/search';
 
@@ -26,6 +26,8 @@ interface SettingsState {
   /** Erase the vault after WIPE_AFTER_FAILURES wrong PINs in a row. */
   wipeAfterFailures: boolean;
 
+  /** Theme new cards start with (a bank's suggested theme still wins). */
+  defaultCardThemeId: string;
   /** Master switch for local reminder notifications. */
   remindersEnabled: boolean;
   billReminders: boolean;
@@ -44,6 +46,7 @@ interface SettingsState {
   setRevealRequiresAuth: (enabled: boolean) => void;
   setBlockScreenshots: (enabled: boolean) => void;
   setWipeAfterFailures: (enabled: boolean) => void;
+  setDefaultCardThemeId: (themeId: string) => void;
   setRemindersEnabled: (enabled: boolean) => void;
   setBillReminders: (enabled: boolean) => void;
   setCardExpiryReminders: (enabled: boolean) => void;
@@ -65,6 +68,7 @@ export const useSettingsStore = create<SettingsState>()(
       // Off in dev builds so screens can be captured while developing.
       blockScreenshots: !IS_DEV_VARIANT,
       wipeAfterFailures: false,
+      defaultCardThemeId: DEFAULT_CARD_THEME,
       remindersEnabled: true,
       billReminders: true,
       cardExpiryReminders: true,
@@ -80,6 +84,7 @@ export const useSettingsStore = create<SettingsState>()(
       setRevealRequiresAuth: (revealRequiresAuth) => set({ revealRequiresAuth }),
       setBlockScreenshots: (blockScreenshots) => set({ blockScreenshots }),
       setWipeAfterFailures: (wipeAfterFailures) => set({ wipeAfterFailures }),
+      setDefaultCardThemeId: (defaultCardThemeId) => set({ defaultCardThemeId }),
       setRemindersEnabled: (remindersEnabled) => set({ remindersEnabled }),
       setBillReminders: (billReminders) => set({ billReminders }),
       setCardExpiryReminders: (cardExpiryReminders) => set({ cardExpiryReminders }),
@@ -99,9 +104,9 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'settings',
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => preferencesStateStorage),
-      // v1 → v3 only added fields; defaults fill them in.
+      // v1 → v4 only added fields; defaults fill them in.
       migrate: (persisted) => persisted as SettingsState,
     },
   ),

@@ -13,7 +13,7 @@ const SWATCH_WIDTH = 76;
 
 /** Horizontal row of mini cards; the selected theme gets a ring + check. */
 export function ThemePicker({ value, onChange }: ThemePickerProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
 
   return (
     <ScrollView
@@ -39,11 +39,21 @@ export function ThemePicker({ value, onChange }: ThemePickerProps) {
                 colors={theme.colors}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
-                style={styles.swatch}
+                style={[
+                  styles.swatch,
+                  theme.edge && {
+                    borderWidth: StyleSheet.hairlineWidth * 2,
+                    borderColor: theme.edge,
+                  },
+                ]}
               >
                 {selected && (
                   <View style={styles.check}>
-                    <Check size={14} color="#2F4A7A" strokeWidth={2.4} />
+                    <Check
+                      size={14}
+                      color={isDark ? colors.inkInverse : colors.primary}
+                      strokeWidth={2.4}
+                    />
                   </View>
                 )}
               </LinearGradient>

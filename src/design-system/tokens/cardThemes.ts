@@ -1,9 +1,18 @@
 /**
  * Card surface presets. `colors` feed a linear gradient running top-left → bottom-right;
- * `foreground` is the text/logo color; `shine` scales the specular highlight.
+ * `foreground` is the text/logo color; `shine` scales the specular highlight;
+ * `edge` (optional) draws a thin light border, for glass-style cards.
  */
 export type CardThemeId =
-  'frost' | 'midnight' | 'graphite' | 'aurora' | 'emerald' | 'sand' | 'rosegold' | 'obsidian';
+  | 'frost'
+  | 'midnight'
+  | 'graphite'
+  | 'aurora'
+  | 'emerald'
+  | 'sand'
+  | 'rosegold'
+  | 'obsidian'
+  | 'glass';
 
 export interface CardTheme {
   id: CardThemeId;
@@ -11,6 +20,7 @@ export interface CardTheme {
   colors: readonly [string, string, ...string[]];
   foreground: string;
   shine: number;
+  edge?: string;
 }
 
 export const cardThemes: Record<CardThemeId, CardTheme> = {
@@ -69,6 +79,14 @@ export const cardThemes: Record<CardThemeId, CardTheme> = {
     colors: ['#050608', '#1A1C22', '#34363D'],
     foreground: '#D9DCE2',
     shine: 0.3,
+  },
+  glass: {
+    id: 'glass',
+    name: 'Glass',
+    colors: ['#2A2A2E', '#1C1C1F', '#26262A'],
+    foreground: '#F5F5F7',
+    shine: 0.25,
+    edge: 'rgba(255,255,255,0.16)',
   },
 };
 

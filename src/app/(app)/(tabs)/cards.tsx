@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronRight, CreditCard, Plus, Snowflake } from 'lucide-react-native';
+import { ChevronRight, CreditCard, Plus, Search, Snowflake } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -43,6 +43,11 @@ export default function CardsScreen() {
   const secureCopy = useSecureCopy();
 
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [jumpRequest, setJumpRequest] = useState<{ id: string; key: number } | null>(null);
+  const jumpTo = (id: string) => {
+    setFocusedId(id);
+    setJumpRequest((previous) => ({ id, key: (previous?.key ?? 0) + 1 }));
+  };
   const [revealed, setRevealed] = useState<RevealedCard | null>(null);
   const [stackHeight, setStackHeight] = useState(0);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -61,14 +66,14 @@ export default function CardsScreen() {
     const previous = knownIds.current;
     knownIds.current = new Set(cards.map((card) => card.id));
     const added = previous ? cards.find((card) => !previous.has(card.id)) : undefined;
-    if (added) setFocusedId(added.id);
+    if (added) jumpTo(added.id);
   }, [cards]);
 
   // A tapped reminder opens its card (adjusting state during render, once per request).
   const [handledFocus, setHandledFocus] = useState<string | null>(null);
   if (focus && focus !== handledFocus && cards?.some((card) => card.id === focus)) {
     setHandledFocus(focus);
-    setFocusedId(focus);
+    jumpTo(focus);
   } else if (!focus && handledFocus) {
     setHandledFocus(null);
   }
@@ -139,6 +144,11 @@ export default function CardsScreen() {
           )}
         </View>
         <IconButton
+          icon={Search}
+          accessibilityLabel="Search cards"
+          onPress={() => router.push({ pathname: '/search', params: { scope: 'cards' } })}
+        />
+        <IconButton
           icon={Plus}
           accessibilityLabel="Add card"
           onPress={() => router.push('/cards/new')}
@@ -172,6 +182,7 @@ export default function CardsScreen() {
               height={stackHeight}
               bottomInset={TAB_BAR_HEIGHT + tabBarBottomPadding(insets.bottom)}
               focusedId={focused?.id ?? null}
+              jumpRequest={jumpRequest}
               onFocusChange={(id) => {
                 setRevealed(null);
                 setFocusedId(id);

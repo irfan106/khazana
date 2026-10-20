@@ -4,7 +4,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
-import { GlassSurface, IconButton, riseIn, Screen, Skeleton, Text } from '@/design-system';
+import {
+  Button,
+  GlassSurface,
+  IconButton,
+  riseIn,
+  Screen,
+  Skeleton,
+  Text,
+  useToast,
+} from '@/design-system';
+import { useTestData } from '@/hooks/useTestData';
 import {
   type DiagnosticResult,
   runNativeDiagnostics,
@@ -40,7 +50,70 @@ export default function DiagnosticsScreen() {
       </View>
       <ResultSection title="Native modules" results={native} placeholders={5} />
       <ResultSection title="Security stack" results={security} placeholders={4} />
+      <TestDataSection />
     </Screen>
+  );
+}
+
+function TestDataSection() {
+  const toast = useToast();
+  const testData = useTestData();
+
+  const add = async () => {
+    try {
+      const added = await testData.add({ cards: 50, documents: 50 });
+      toast.show({
+        message: `Added ${added.cards} cards, ${added.documents} documents, ${added.files} files`,
+        tone: 'success',
+      });
+    } catch (error) {
+      toast.show({ message: error instanceof Error ? error.message : 'Failed', tone: 'error' });
+    }
+  };
+
+  const remove = async () => {
+    try {
+      const removed = await testData.remove();
+      toast.show({
+        message: `Removed ${removed.cards} cards and ${removed.documents} documents`,
+        tone: 'success',
+      });
+    } catch (error) {
+      toast.show({ message: error instanceof Error ? error.message : 'Failed', tone: 'error' });
+    }
+  };
+
+  return (
+    <View style={styles.section}>
+      <Text variant="overline" color="inkMuted" uppercase>
+        Performance test data
+      </Text>
+      <GlassSurface style={styles.testData}>
+        <Text variant="caption" color="inkMuted">
+          Adds 50 cards and 50 documents (with photos and PDFs) to the open vault. Only items added
+          here are removed.
+        </Text>
+        {testData.progress && (
+          <Text variant="label" tabular>
+            Adding {testData.progress.done} of {testData.progress.total}…
+          </Text>
+        )}
+        <Button
+          label="Add 50 cards + 50 documents"
+          loading={testData.busy}
+          disabled={testData.busy}
+          fullWidth
+          onPress={add}
+        />
+        <Button
+          label="Remove test data"
+          variant="ghost"
+          disabled={testData.busy}
+          fullWidth
+          onPress={remove}
+        />
+      </GlassSurface>
+    </View>
   );
 }
 
@@ -89,4 +162,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16 },
   rowText: { flex: 1, gap: 2 },
   status: { width: 40 },
+  testData: { padding: 16, gap: 12 },
 });
