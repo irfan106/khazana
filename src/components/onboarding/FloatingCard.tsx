@@ -95,7 +95,7 @@ function ThemeLayer({
   );
 }
 
-const DEMO_CARD: CardFaceData = { issuer: 'Khazana', network: 'visa', last4: '4125' };
+const DEMO_CARD: CardFaceData = { issuer: 'Vaultlet', network: 'visa', last4: '4125' };
 
 export const ONBOARDING_THEMES: CardTheme[] = [
   cardThemeList[0]!, // frost

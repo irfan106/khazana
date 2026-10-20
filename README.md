@@ -1,6 +1,6 @@
-# Khazana
+# Vaultlet
 
-Khazana (खज़ाना — "treasure"): offline-first, encrypted vault for cards, IDs and documents. React Native + Expo (CNG).
+Vaultlet: a small, offline-first, encrypted vault for cards, IDs and documents. React Native + Expo (CNG).
 
 Full plan: [docs/PLAN.md](docs/PLAN.md)
 
@@ -24,7 +24,7 @@ Full plan: [docs/PLAN.md](docs/PLAN.md)
 
 ## Variants
 
-`APP_VARIANT=development | preview | production` — each has its own bundle id (`com.khazana.app[.dev|.preview]`) and app name, so they install side by side. EAS profiles set it automatically.
+`APP_VARIANT=development | preview | production` — each has its own bundle id (`com.vaultlet.app[.dev|.preview]`) and app name, so they install side by side. EAS profiles set it automatically.
 
 ## CNG
 

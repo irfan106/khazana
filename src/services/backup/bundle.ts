@@ -1,0 +1,275 @@
+import { z } from 'zod';
+
+import { cards, documentFiles, documents, entityTags, reminders, tags } from '../db/schema';
+import type { AppDatabase } from '../db/types';
+
+/** Bump when the bundle shape changes; `parseBundle` must keep reading older versions. */
+export const BUNDLE_SCHEMA_VERSION = 1;
+
+const iso = z.string().min(1);
+const nullableText = z.string().nullable();
+
+const cardSchema = z.object({
+  id: z.string().min(1),
+  nickname: z.string(),
+  issuer: z.string(),
+  network: z.enum([
+    'visa',
+    'mastercard',
+    'rupay',
+    'amex',
+    'discover',
+    'diners',
+    'jcb',
+    'maestro',
+    'other',
+  ]),
+  kind: z.enum(['credit', 'debit', 'prepaid', 'forex']),
+  holderName: z.string(),
+  pan: z.string().regex(/^\d{12,19}$/),
+  last4: z.string(),
+  expMonth: z.number().int().min(1).max(12),
+  expYear: z.number().int(),
+  cvv: nullableText,
+  currency: z.string(),
+  creditLimit: z.number().int().nullable(),
+  outstanding: z.number().int().nullable(),
+  statementDay: z.number().int().nullable(),
+  dueDay: z.number().int().nullable(),
+  themeId: z.string(),
+  isFrozen: z.boolean(),
+  isFavorite: z.boolean(),
+  sortOrder: z.number(),
+  notes: nullableText,
+  createdAt: iso,
+  updatedAt: iso,
+  archivedAt: nullableText,
+});
+
+const documentSchema = z.object({
+  id: z.string().min(1),
+  type: z.enum([
+    'aadhaar',
+    'pan',
+    'passport',
+    'driving_licence',
+    'voter_id',
+    'vehicle_rc',
+    'insurance',
+    'custom',
+  ]),
+  title: z.string(),
+  number: nullableText,
+  holderName: nullableText,
+  issuedOn: nullableText,
+  expiresOn: nullableText,
+  issuer: nullableText,
+  fields: z.string(),
+  isFavorite: z.boolean(),
+  sortOrder: z.number(),
+  notes: nullableText,
+  createdAt: iso,
+  updatedAt: iso,
+  archivedAt: nullableText,
+});
+
+const fileSchema = z.object({
+  id: z.string().regex(/^[0-9a-f-]{36}$/i),
+  documentId: z.string().min(1),
+  role: z.enum(['front', 'back', 'page', 'pdf']),
+  mime: z.string(),
+  size: z.number().int().nonnegative(),
+  position: z.number().int(),
+  hasThumbnail: z.boolean(),
+  createdAt: iso,
+  /** Base64 plaintext — the bundle itself is encrypted as a whole. */
+  data: z.string(),
+  thumb: z.string().nullable(),
+});
+
+const reminderSchema = z.object({
+  id: z.string().min(1),
+  entityType: z.enum(['card', 'document']),
+  entityId: z.string().min(1),
+  kind: z.enum(['bill_due', 'card_expiry', 'doc_expiry', 'custom']),
+  leadDays: z.number().int(),
+  fireAt: iso,
+  repeat: z.enum(['none', 'monthly']),
+  enabled: z.boolean(),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+const tagSchema = z.object({
+  id: z.string().min(1),
+  name: z.string(),
+  color: nullableText,
+  createdAt: iso,
+});
+
+const entityTagSchema = z.object({
+  tagId: z.string().min(1),
+  entityType: z.enum(['card', 'document']),
+  entityId: z.string().min(1),
+});
+
+export const bundleSchema = z.object({
+  schemaVersion: z.literal(BUNDLE_SCHEMA_VERSION),
+  exportedAt: iso,
+  cards: z.array(cardSchema),
+  documents: z.array(documentSchema),
+  files: z.array(fileSchema),
+  reminders: z.array(reminderSchema),
+  tags: z.array(tagSchema),
+  entityTags: z.array(entityTagSchema),
+});
+
+export type BackupBundle = z.infer<typeof bundleSchema>;
+export type BundleFile = BackupBundle['files'][number];
+
+export interface BundleCounts {
+  cards: number;
+  documents: number;
+  files: number;
+}
+
+export const countBundle = (bundle: BackupBundle): BundleCounts => ({
+  cards: bundle.cards.length,
+  documents: bundle.documents.length,
+  files: bundle.files.length,
+});
+
+/** File blobs live outside the database; the caller supplies how to read / write them. */
+export interface BundleFileIO {
+  read(id: string, variant: 'original' | 'thumb'): Promise<string>;
+  write(file: BundleFile): void;
+  deleteAll(): void;
+}
+
+export async function collectBundle(
+  db: AppDatabase,
+  io: Pick<BundleFileIO, 'read'>,
+  now = new Date(),
+): Promise<BackupBundle> {
+  const fileRows = db.select().from(documentFiles).all();
+  const files: BundleFile[] = [];
+  for (const row of fileRows) {
+    files.push({
+      ...row,
+      data: await io.read(row.id, 'original'),
+      thumb: row.hasThumbnail ? await io.read(row.id, 'thumb') : null,
+    });
+  }
+  return {
+    schemaVersion: BUNDLE_SCHEMA_VERSION,
+    exportedAt: now.toISOString(),
+    cards: db.select().from(cards).all(),
+    documents: db.select().from(documents).all(),
+    files,
+    // OS notification ids are device-local; the scheduler re-creates them.
+    reminders: db
+      .select()
+      .from(reminders)
+      .all()
+      .map(({ notificationId: _id, ...rest }) => rest),
+    tags: db.select().from(tags).all(),
+    entityTags: db.select().from(entityTags).all(),
+  };
+}
+
+export function parseBundle(payload: unknown): BackupBundle | null {
+  const result = bundleSchema.safeParse(payload);
+  if (!result.success) return null;
+  const bundle = result.data;
+  // Every file must belong to a document in the same bundle.
+  const documentIds = new Set(bundle.documents.map((doc) => doc.id));
+  if (bundle.files.some((file) => !documentIds.has(file.documentId))) return null;
+  return bundle;
+}
+
+export type ImportMode = 'merge' | 'replace';
+
+/**
+ * Merge: adds records whose id isn't already in the vault (existing ones win).
+ * Replace: empties the vault first. Rows go in one transaction; blobs are written
+ * after it commits, so a DB failure never leaves orphan files claiming to be valid.
+ */
+export function applyBundle(
+  db: AppDatabase,
+  bundle: BackupBundle,
+  mode: ImportMode,
+  io: Pick<BundleFileIO, 'write' | 'deleteAll'>,
+): BundleCounts {
+  const added: BundleCounts = { cards: 0, documents: 0, files: 0 };
+  const filesToWrite: BundleFile[] = [];
+
+  db.transaction((tx) => {
+    if (mode === 'replace') {
+      tx.delete(entityTags).run();
+      tx.delete(tags).run();
+      tx.delete(reminders).run();
+      tx.delete(documentFiles).run();
+      tx.delete(documents).run();
+      tx.delete(cards).run();
+    }
+
+    const existing = (rows: { id: string }[]) => new Set(rows.map((row) => row.id));
+    const cardIds = existing(tx.select({ id: cards.id }).from(cards).all());
+    const documentIds = existing(tx.select({ id: documents.id }).from(documents).all());
+    const fileIds = existing(tx.select({ id: documentFiles.id }).from(documentFiles).all());
+    const reminderIds = existing(tx.select({ id: reminders.id }).from(reminders).all());
+    const tagRows = tx.select().from(tags).all();
+    const tagIds = new Set(tagRows.map((tag) => tag.id));
+    const tagNames = new Set(tagRows.map((tag) => tag.name));
+
+    for (const card of bundle.cards) {
+      if (cardIds.has(card.id)) continue;
+      tx.insert(cards).values(card).run();
+      added.cards += 1;
+    }
+
+    const newDocumentIds = new Set<string>();
+    for (const document of bundle.documents) {
+      if (documentIds.has(document.id)) continue;
+      tx.insert(documents).values(document).run();
+      newDocumentIds.add(document.id);
+      added.documents += 1;
+    }
+
+    for (const file of bundle.files) {
+      // Files only join documents imported in this run, never an existing one.
+      if (fileIds.has(file.id) || !newDocumentIds.has(file.documentId)) continue;
+      const { data: _data, thumb: _thumb, ...row } = file;
+      tx.insert(documentFiles).values(row).run();
+      filesToWrite.push(file);
+      added.files += 1;
+    }
+
+    const knownEntities = new Set([
+      ...cardIds,
+      ...documentIds,
+      ...bundle.cards.map((card) => card.id),
+      ...newDocumentIds,
+    ]);
+    for (const reminder of bundle.reminders) {
+      if (reminderIds.has(reminder.id) || !knownEntities.has(reminder.entityId)) continue;
+      tx.insert(reminders)
+        .values({ ...reminder, notificationId: null })
+        .run();
+    }
+
+    for (const tag of bundle.tags) {
+      if (tagIds.has(tag.id) || tagNames.has(tag.name)) continue;
+      tx.insert(tags).values(tag).run();
+      tagIds.add(tag.id);
+    }
+    for (const link of bundle.entityTags) {
+      if (!tagIds.has(link.tagId) || !knownEntities.has(link.entityId)) continue;
+      tx.insert(entityTags).values(link).onConflictDoNothing().run();
+    }
+  });
+
+  if (mode === 'replace') io.deleteAll();
+  for (const file of filesToWrite) io.write(file);
+  return added;
+}

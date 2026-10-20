@@ -85,9 +85,9 @@ export default function BiometricsScreen() {
             </Text>
             <Text color="inkMuted" align="center">
               {capability.available
-                ? `Open Khazana with a glance or a touch. Your PIN still works anytime.`
+                ? `Open Vaultlet with a glance or a touch. Your PIN still works anytime.`
                 : capability.enrolled
-                  ? 'Biometric unlock isn’t supported here. Use your PIN to open Khazana.'
+                  ? 'Biometric unlock isn’t supported here. Use your PIN to open Vaultlet.'
                   : 'Add a fingerprint or face in your phone settings to unlock faster later.'}
             </Text>
           </Animated.View>

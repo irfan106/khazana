@@ -7,9 +7,9 @@
  * Each variant gets its own bundle id + name so all three can be installed side by side.
  */
 
-const APP_NAME = 'Khazana';
-const BUNDLE_ID = 'com.khazana.app';
-const SCHEME = 'khazana';
+const APP_NAME = 'Vaultlet';
+const BUNDLE_ID = 'com.vaultlet.app';
+const SCHEME = 'vaultlet';
 
 const VARIANT = process.env.APP_VARIANT ?? 'development';
 const IS_DEV = VARIANT === 'development';
@@ -24,7 +24,7 @@ const CANVAS_DARK = '#0B1220';
 /** @type {import('expo/config').ExpoConfig} */
 const config = {
   name: variantName,
-  slug: 'khazana',
+  slug: 'vaultlet',
   scheme: IS_DEV ? `${SCHEME}-dev` : IS_PREVIEW ? `${SCHEME}-preview` : SCHEME,
   version: '0.1.0',
   orientation: 'portrait',
@@ -36,7 +36,7 @@ const config = {
     bundleIdentifier: `${BUNDLE_ID}${variantSuffix}`,
     supportsTablet: false,
     infoPlist: {
-      NSFaceIDUsageDescription: 'Use Face ID to unlock Khazana.',
+      NSFaceIDUsageDescription: 'Use Face ID to unlock Vaultlet.',
       NSCameraUsageDescription: 'Scan cards and documents with the camera.',
       NSPhotoLibraryUsageDescription: 'Attach document photos from your library.',
       ITSAppUsesNonExemptEncryption: false,
@@ -78,18 +78,18 @@ const config = {
       'expo-splash-screen',
       {
         image: './assets/splash-icon.png',
-        imageWidth: 120,
+        imageWidth: 140,
         resizeMode: 'contain',
         backgroundColor: CANVAS_LIGHT,
-        dark: { image: './assets/splash-icon.png', backgroundColor: CANVAS_DARK },
+        dark: { image: './assets/splash-icon-dark.png', backgroundColor: CANVAS_DARK },
       },
     ],
     'expo-font',
     'expo-localization',
     'expo-image',
     ['expo-sqlite', { useSQLCipher: true, enableFTS: true }],
-    ['expo-secure-store', { faceIDPermission: 'Use Face ID to unlock Khazana.' }],
-    ['expo-local-authentication', { faceIDPermission: 'Use Face ID to unlock Khazana.' }],
+    ['expo-secure-store', { faceIDPermission: 'Use Face ID to unlock Vaultlet.' }],
+    ['expo-local-authentication', { faceIDPermission: 'Use Face ID to unlock Vaultlet.' }],
     ['expo-notifications', { color: '#2F4A7A' }],
     'expo-status-bar',
     'react-native-quick-crypto',

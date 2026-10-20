@@ -12,7 +12,7 @@ const VAULT_DIR_NAME = 'vault';
 export type FileVariant = 'original' | 'thumb';
 
 const fileAad = (id: string, variant: FileVariant) =>
-  variant === 'original' ? `khazana.file.v1:${id}` : `khazana.file.v1:${id}:${variant}`;
+  variant === 'original' ? `vaultlet.file.v1:${id}` : `vaultlet.file.v1:${id}:${variant}`;
 
 function vaultDirectory(): Directory {
   const directory = new Directory(Paths.document, VAULT_DIR_NAME);
@@ -40,7 +40,15 @@ function writeVariant(id: string, variant: FileVariant, plaintext: Uint8Array): 
 
 /** Stores a blob (and optionally its thumbnail) under a fresh id. */
 export function writeEncryptedFile(plaintext: Uint8Array, thumbnail?: Uint8Array): StoredFile {
-  const id = randomId();
+  return writeEncryptedFileAs(randomId(), plaintext, thumbnail);
+}
+
+/** Stores a blob under a known id (backup restore keeps ids stable). */
+export function writeEncryptedFileAs(
+  id: string,
+  plaintext: Uint8Array,
+  thumbnail?: Uint8Array,
+): StoredFile {
   writeVariant(id, 'original', plaintext);
   if (thumbnail) writeVariant(id, 'thumb', thumbnail);
   return { id, size: plaintext.length };

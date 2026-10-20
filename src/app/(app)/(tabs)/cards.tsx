@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ChevronRight, CreditCard, Plus, Snowflake } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -48,6 +48,7 @@ export default function CardsScreen() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailSession, setDetailSession] = useState(0);
   const knownIds = useRef<Set<string> | null>(null);
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
 
   const list = cards ?? [];
   const cardWidth = Math.min(width - SCREEN_GUTTER * 2, 400);
@@ -62,6 +63,18 @@ export default function CardsScreen() {
     const added = previous ? cards.find((card) => !previous.has(card.id)) : undefined;
     if (added) setFocusedId(added.id);
   }, [cards]);
+
+  // A tapped reminder opens its card (adjusting state during render, once per request).
+  const [handledFocus, setHandledFocus] = useState<string | null>(null);
+  if (focus && focus !== handledFocus && cards?.some((card) => card.id === focus)) {
+    setHandledFocus(focus);
+    setFocusedId(focus);
+  } else if (!focus && handledFocus) {
+    setHandledFocus(null);
+  }
+  useEffect(() => {
+    if (focus && focus === handledFocus) router.setParams({ focus: undefined });
+  }, [focus, handledFocus]);
 
   // Revealed details hide themselves.
   useEffect(() => {

@@ -3,6 +3,7 @@ import { useCallback } from 'react';
 
 import type { UnlockResult } from '@/services/auth';
 import {
+  changePin,
   disableBiometricUnlock,
   enableBiometricUnlock,
   getBiometricCapability,
@@ -80,6 +81,7 @@ export function useVault() {
     unlockWithBiometrics,
     lock,
     wipe,
+    changePin,
     enableBiometrics: enableBiometricUnlock,
     disableBiometrics: disableBiometricUnlock,
     isBiometricEnabled: isBiometricUnlockEnabled,

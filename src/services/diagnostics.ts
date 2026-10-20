@@ -62,7 +62,7 @@ export function runNativeDiagnostics(): Promise<DiagnosticResult[]> {
   ]);
 }
 
-const DIAG_DB = 'khazana-diagnostics.db';
+const DIAG_DB = 'vaultlet-diagnostics.db';
 const SQLITE_HEADER = 'SQLite format 3';
 
 /**
@@ -149,7 +149,7 @@ export async function runSecurityDiagnostics(): Promise<DiagnosticResult[]> {
     await check('Encrypted file', async () => {
       const key = randomBytes(32);
       const payload = randomBytes(512 * 1024);
-      const file = new File(Paths.cache, 'khazana-diagnostics.bin');
+      const file = new File(Paths.cache, 'vaultlet-diagnostics.bin');
       try {
         file.create({ overwrite: true });
         file.write(seal(key, payload, 'diag-file'));

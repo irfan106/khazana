@@ -1,0 +1,221 @@
+/**
+ * @jest-environment node
+ */
+import type { NewCardInput } from '@/interfaces';
+import { applyBundle, collectBundle, parseBundle, type BundleFile } from '@/services/backup/bundle';
+import {
+  BackupError,
+  decryptBackup,
+  encryptBackup,
+  looksLikeBackup,
+} from '@/services/backup/format';
+import type { KdfParams } from '@/services/crypto';
+import { createCardRepository } from '@/services/repositories/cardRepository';
+import { createDocumentRepository } from '@/services/repositories/documentRepository';
+import { createReminderRepository } from '@/services/repositories/reminderRepository';
+import { createTagRepository } from '@/services/repositories/tagRepository';
+
+import { createTestDatabase } from '../../../../jest/testDatabase';
+
+// Cheapest params the format accepts, to keep tests fast.
+const FAST: KdfParams = { algorithm: 'scrypt', N: 2 ** 14, r: 8, p: 1 };
+const PASSPHRASE = 'correct horse battery';
+
+const card: NewCardInput = {
+  nickname: 'Regalia',
+  issuer: 'HDFC Bank',
+  network: 'visa',
+  kind: 'credit',
+  holderName: 'A KUMAR',
+  pan: '4111111111111111',
+  cvv: '123',
+  expMonth: 9,
+  expYear: 2032,
+  creditLimit: 500_000_00,
+  dueDay: 5,
+  themeId: 'frost',
+};
+
+const FILE_ID = '0b5c7c1e-1111-4a2b-9c3d-123456789abc';
+
+/** In-memory stand-in for the encrypted file store. */
+function memoryIO(initial: Record<string, string> = {}) {
+  const store = new Map(Object.entries(initial));
+  return {
+    store,
+    read: async (id: string, variant: 'original' | 'thumb') => store.get(`${id}:${variant}`) ?? '',
+    write: (file: BundleFile) => {
+      store.set(`${file.id}:original`, file.data);
+      if (file.thumb) store.set(`${file.id}:thumb`, file.thumb);
+    },
+    deleteAll: () => store.clear(),
+  };
+}
+
+function seed(db: ReturnType<typeof createTestDatabase>['db']) {
+  const cards = createCardRepository(db);
+  const documents = createDocumentRepository(db);
+  const savedCard = cards.create(card);
+  const passport = documents.create({
+    type: 'passport',
+    title: 'Passport',
+    number: 'K1234567',
+    expiresOn: '2029-12-31',
+    fields: { nationality: 'Indian' },
+  });
+  documents.files.add({
+    id: FILE_ID,
+    documentId: passport.id,
+    role: 'front',
+    mime: 'image/jpeg',
+    size: 4,
+    hasThumbnail: true,
+  });
+  createReminderRepository(db).create({
+    entityType: 'card',
+    entityId: savedCard.id,
+    kind: 'bill_due',
+    leadDays: 3,
+    fireAt: '2026-10-02T03:30:00.000Z',
+  });
+  const tag = createTagRepository(db).create('Travel');
+  createTagRepository(db).attach(tag.id, 'document', passport.id);
+  return { savedCard, passport };
+}
+
+describe('backup format', () => {
+  it('round-trips a payload and recognises its own files', async () => {
+    const payload = { hello: 'world', list: [1, 2, 3] };
+    const bytes = await encryptBackup(payload, PASSPHRASE, FAST);
+    expect(looksLikeBackup(bytes)).toBe(true);
+    expect(Buffer.from(bytes).toString('latin1')).not.toContain('world');
+    await expect(decryptBackup(bytes, PASSPHRASE)).resolves.toEqual(payload);
+  });
+
+  it('rejects a wrong passphrase, tampering and foreign files', async () => {
+    const bytes = await encryptBackup({ a: 1 }, PASSPHRASE, FAST);
+    await expect(decryptBackup(bytes, 'wrong passphrase')).rejects.toMatchObject({
+      reason: 'wrong-passphrase',
+    });
+
+    const tampered = bytes.slice();
+    tampered[tampered.length - 20]! ^= 0xff;
+    await expect(decryptBackup(tampered, PASSPHRASE)).rejects.toBeInstanceOf(BackupError);
+
+    // Editing the header (here: the salt) breaks authentication too.
+    const header = bytes.slice();
+    header[header.length - 60]! ^= 0x01;
+    await expect(decryptBackup(header, PASSPHRASE)).rejects.toBeInstanceOf(BackupError);
+
+    const foreign = new TextEncoder().encode('%PDF-1.7 not a backup');
+    expect(looksLikeBackup(foreign)).toBe(false);
+    await expect(decryptBackup(foreign, PASSPHRASE)).rejects.toMatchObject({
+      reason: 'not-a-backup',
+    });
+  });
+
+  it('refuses short passphrases and absurd KDF params', async () => {
+    await expect(encryptBackup({}, 'short', FAST)).rejects.toThrow();
+    // A crafted header asking for an out-of-range cost is refused before any KDF runs.
+    const bytes = await encryptBackup({}, PASSPHRASE, FAST);
+    const crafted = Buffer.from(
+      Buffer.from(bytes).toString('latin1').replace('"N":16384', '"N":99999'),
+      'latin1',
+    );
+    await expect(decryptBackup(new Uint8Array(crafted), PASSPHRASE)).rejects.toMatchObject({
+      reason: 'unsupported-version',
+    });
+  });
+});
+
+describe('backup bundle', () => {
+  let source: ReturnType<typeof createTestDatabase>;
+  let target: ReturnType<typeof createTestDatabase>;
+  beforeEach(() => {
+    source = createTestDatabase();
+    target = createTestDatabase();
+  });
+  afterEach(() => {
+    source.close();
+    target.close();
+  });
+
+  it('exports everything and restores it into an empty vault', async () => {
+    const { savedCard, passport } = seed(source.db);
+    const sourceIO = memoryIO({ [`${FILE_ID}:original`]: 'AAAA', [`${FILE_ID}:thumb`]: 'BBBB' });
+    const bundle = await collectBundle(source.db, sourceIO);
+
+    // Survives the encrypted file format too.
+    const bytes = await encryptBackup(bundle, PASSPHRASE, FAST);
+    const parsed = parseBundle(await decryptBackup(bytes, PASSPHRASE));
+    expect(parsed).not.toBeNull();
+
+    const targetIO = memoryIO();
+    expect(applyBundle(target.db, parsed!, 'merge', targetIO)).toEqual({
+      cards: 1,
+      documents: 1,
+      files: 1,
+    });
+
+    expect(createCardRepository(target.db).getSecret(savedCard.id)).toEqual({
+      pan: '4111111111111111',
+      cvv: '123',
+    });
+    const restored = createDocumentRepository(target.db).get(passport.id);
+    expect(restored).toMatchObject({ number: 'K1234567', fields: { nationality: 'Indian' } });
+    expect(createDocumentRepository(target.db).files.list(passport.id)).toHaveLength(1);
+    expect(targetIO.store.get(`${FILE_ID}:thumb`)).toBe('BBBB');
+
+    const [reminder] = createReminderRepository(target.db).list();
+    expect(reminder).toMatchObject({ entityId: savedCard.id, notificationId: null });
+    expect(createTagRepository(target.db).tagsFor('document', passport.id)).toHaveLength(1);
+  });
+
+  it('merge keeps existing records and skips duplicates', async () => {
+    seed(source.db);
+    const bundle = await collectBundle(source.db, memoryIO({ [`${FILE_ID}:original`]: 'AAAA' }));
+    const io = memoryIO();
+    applyBundle(target.db, bundle, 'merge', io);
+    createCardRepository(target.db).create({
+      ...card,
+      nickname: 'Local only',
+      pan: '5500000000000004',
+    });
+
+    expect(applyBundle(target.db, bundle, 'merge', io)).toEqual({
+      cards: 0,
+      documents: 0,
+      files: 0,
+    });
+    expect(createCardRepository(target.db).list()).toHaveLength(2);
+  });
+
+  it('replace wipes the vault first', async () => {
+    seed(source.db);
+    const bundle = await collectBundle(source.db, memoryIO({ [`${FILE_ID}:original`]: 'AAAA' }));
+    const io = memoryIO({ 'stale:original': 'old' });
+    createCardRepository(target.db).create({
+      ...card,
+      nickname: 'Will vanish',
+      pan: '5500000000000004',
+    });
+
+    applyBundle(target.db, bundle, 'replace', io);
+    expect(
+      createCardRepository(target.db)
+        .list()
+        .map((c) => c.nickname),
+    ).toEqual(['Regalia']);
+    expect(io.store.has('stale:original')).toBe(false);
+    expect(io.store.get(`${FILE_ID}:original`)).toBe('AAAA');
+  });
+
+  it('rejects malformed bundles', async () => {
+    seed(source.db);
+    const bundle = await collectBundle(source.db, memoryIO());
+    expect(parseBundle({ ...bundle, schemaVersion: 99 })).toBeNull();
+    expect(parseBundle({ ...bundle, cards: [{ ...bundle.cards[0], pan: 'abc' }] })).toBeNull();
+    expect(parseBundle({ ...bundle, documents: [] })).toBeNull(); // orphan file
+    expect(parseBundle('nope')).toBeNull();
+  });
+});

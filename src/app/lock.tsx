@@ -8,6 +8,7 @@ import { Button, fadeIn, riseIn, Screen, Sheet, Text, useTheme } from '@/design-
 import { usePinEntry } from '@/hooks/usePinEntry';
 import { useVault } from '@/hooks/useVault';
 import { PIN_LENGTH, type UnlockResult } from '@/services/auth';
+import { useSettingsStore, WIPE_AFTER_FAILURES } from '@/stores/settingsStore';
 
 function greeting(date = new Date()): string {
   const hour = date.getHours();
@@ -37,23 +38,33 @@ export default function LockScreen() {
   const [checking, setChecking] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const wipeAfterFailures = useSettingsStore((state) => state.wipeAfterFailures);
 
   const applyFailure = useCallback(
     (result: Exclude<UnlockResult, { ok: true }>) => {
       switch (result.reason) {
-        case 'wrong-pin':
+        case 'wrong-pin': {
+          if (wipeAfterFailures && result.failed >= WIPE_AFTER_FAILURES) {
+            // User-chosen self-destruct: erase keys, database and files.
+            void vault.wipe();
+            return;
+          }
+          const untilWipe = WIPE_AFTER_FAILURES - result.failed;
           haptics.notify('error');
           setTone('error');
           setErrorKey((key) => key + 1);
           if (result.lockedForMs > 0) setLockedUntil(Date.now() + result.lockedForMs);
           setMessage(
-            result.lockedForMs > 0
-              ? 'Too many attempts.'
-              : result.attemptsLeft <= 2
-                ? `Wrong PIN · ${result.attemptsLeft} ${result.attemptsLeft === 1 ? 'try' : 'tries'} before a pause`
-                : 'Wrong PIN. Try again.',
+            wipeAfterFailures && untilWipe <= 3
+              ? `Wrong PIN · ${untilWipe} more and Vaultlet erases everything`
+              : result.lockedForMs > 0
+                ? 'Too many attempts.'
+                : result.attemptsLeft <= 2
+                  ? `Wrong PIN · ${result.attemptsLeft} ${result.attemptsLeft === 1 ? 'try' : 'tries'} before a pause`
+                  : 'Wrong PIN. Try again.',
           );
           break;
+        }
         case 'locked-out':
           setLockedUntil(Date.now() + result.lockedForMs);
           setMessage('Too many attempts.');
@@ -66,11 +77,11 @@ export default function LockScreen() {
           break;
       }
     },
-    [haptics],
+    [haptics, vault, wipeAfterFailures],
   );
 
   const tryBiometrics = useCallback(async () => {
-    const result = await vault.unlockWithBiometrics('Unlock Khazana');
+    const result = await vault.unlockWithBiometrics('Unlock Vaultlet');
     if (result.ok) haptics.notify('success');
     else applyFailure(result);
   }, [vault, haptics, applyFailure]);
@@ -153,7 +164,7 @@ export default function LockScreen() {
           {title}
         </Text>
         <Text color="inkMuted" align="center">
-          Enter your PIN to open Khazana
+          Enter your PIN to open Vaultlet
         </Text>
       </Animated.View>
 
@@ -204,7 +215,7 @@ export default function LockScreen() {
       >
         <View style={styles.sheetBody}>
           <Text color="inkMuted" align="center">
-            Khazana can&apos;t recover it — your PIN is the key to your encrypted data. You can
+            Vaultlet can&apos;t recover it — your PIN is the key to your encrypted data. You can
             erase everything on this phone and start fresh.
           </Text>
           <Button

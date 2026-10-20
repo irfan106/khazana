@@ -1,6 +1,10 @@
 import { Stack } from 'expo-router';
 
+import { useReminderSync } from '@/hooks/useReminders';
+
 export default function AppLayout() {
+  useReminderSync();
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
@@ -13,6 +17,10 @@ export default function AppLayout() {
         name="documents/[id]/file/[fileId]"
         options={{ animation: 'fade', contentStyle: { backgroundColor: '#05080F' } }}
       />
+      <Stack.Screen name="search" options={{ animation: 'fade_from_bottom' }} />
+      <Stack.Screen name="reminders" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="settings/backup" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="settings/change-pin" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen
         name="add"
         options={{ presentation: 'transparentModal', animation: 'fade', gestureEnabled: true }}

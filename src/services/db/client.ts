@@ -7,7 +7,7 @@ import migrations from './migrations/migrations';
 import * as schema from './schema';
 import type { AppDatabase } from './types';
 
-export const DATABASE_NAME = 'khazana.db';
+export const DATABASE_NAME = 'vaultlet.db';
 
 let connection: SQLite.SQLiteDatabase | null = null;
 let database: AppDatabase | null = null;

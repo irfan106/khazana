@@ -1,6 +1,6 @@
-# Khazana — Implementation Plan
+# Vaultlet — Implementation Plan
 
-> Khazana (खज़ाना, "treasure") — personal, offline-first vault for credit/debit cards, IDs and documents.
+> Vaultlet — a small, personal, offline-first vault for credit/debit cards, IDs and documents.
 > React Native + Expo (CNG, `app.config.js`), iOS + Android.
 > Status: **planning** · Last updated: 2026-09-30
 
@@ -10,11 +10,11 @@
 
 | Decision             | Default                                                       | Where to change                      |
 | -------------------- | ------------------------------------------------------------- | ------------------------------------ |
-| App name / bundle id | `Khazana` / `com.khazana.app`                                 | `app.config.js`                      |
+| App name / bundle id | `Vaultlet` / `com.vaultlet.app`                               | `app.config.js`                      |
 | Package manager      | `npm`                                                         | —                                    |
 | Display font         | **Manrope** (300 display, 400 body, 500/600 labels)           | `design-system/tokens/typography.ts` |
 | CVV                  | Optional field, **off by default**, masked, reveal needs auth | Settings → Security                  |
-| Backup               | Local encrypted `.khazana` file (share / import)              | —                                    |
+| Backup               | Local encrypted `.vaultlet` file (share / import)             | —                                    |
 | Currency             | INR default, per-card override                                | Settings                             |
 | Theme                | System (light/dark), manual override                          | Settings → Appearance                |
 
@@ -73,7 +73,7 @@ Nice-to-have list (Section 12) stays parked until core v1 is done.
 ## 3. Project structure
 
 ```
-khazana/
+vaultlet/
 ├── app.config.js                 # CNG config, variants, plugins
 ├── eas.json                      # development / preview / production
 ├── drizzle.config.ts
@@ -166,8 +166,8 @@ Enforced with ESLint `no-restricted-imports` per folder.
 ## 4. Configuration (`app.config.js`)
 
 - **Variants** via `APP_VARIANT` env (`development | preview | production`):
-  - different `name` (`Khazana Dev`), `ios.bundleIdentifier` / `android.package` suffix (`.dev`, `.preview`) → all three coexist on device.
-- `newArchEnabled: true`, `userInterfaceStyle: "automatic"`, `scheme: "khazana"`.
+  - different `name` (`Vaultlet Dev`), `ios.bundleIdentifier` / `android.package` suffix (`.dev`, `.preview`) → all three coexist on device.
+- `newArchEnabled: true`, `userInterfaceStyle: "automatic"`, `scheme: "vaultlet"`.
 - `ios`:
   - `infoPlist`: `NSFaceIDUsageDescription`, `NSCameraUsageDescription`, `NSPhotoLibraryUsageDescription`.
   - `entitlements`: `com.apple.developer.default-data-protection = NSFileProtectionComplete`.
@@ -227,7 +227,7 @@ Unlock paths (both yield the same DEK):
 - **Clipboard:** `secureCopy()` copies, shows toast with countdown, clears after N seconds (default 45) if clipboard still holds our value.
 - **List queries** select only display columns (`last4`, bank, theme). Full PAN/CVV fetched on demand by `cardRepo.getSecret(id)`.
 
-### 5.4 Backup format (`.khazana`)
+### 5.4 Backup format (`.vaultlet`)
 
 ```
 magic "VLT1" | version | kdf params | salt(16) | iv(12) | AES-GCM( gzip( JSON bundle ) ) | tag
@@ -526,12 +526,12 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 
 ### Phase 6 — Reminders, search, settings, backup
 
-- [ ] Notification scheduler + reminders screen + deep links
-- [ ] Search modal
-- [ ] All settings screens
-- [ ] Backup export / import (merge + replace) + tests for format round-trip
-- [ ] Wipe all data
-- **Done when:** v1 feature-complete.
+- [x] Notification scheduler + reminders screen + deep links
+- [x] Search modal
+- [x] Settings: change PIN, reveal/clipboard/auto-lock, erase after 10 wrong PINs, reminder prefs, backup (default card theme + reduce-motion override moved to Phase 8)
+- [x] Backup export (save to folder / share) / import (merge + replace) + tests for format round-trip
+- [x] Wipe all data
+- **Done when:** v1 feature-complete. ✅ Settings, reminders list, search and encrypted backup export verified on device. ⏳ Folder save + restore, notification delivery, change PIN and erase options still to try on device.
 
 ### Phase 7 — Card OCR scan
 
@@ -543,7 +543,8 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 - [ ] Animation pass (catalogue §9), reduced-motion variants
 - [ ] Accessibility pass (labels, dynamic type, contrast)
 - [ ] Performance pass (Skia only on focused card, FlashList, memo, Hermes profiling)
-- [ ] App icon, splash, adaptive icon, store screenshots
+- [x] App icon, splash, adaptive icon (`scripts/generate-brand-assets.js`)
+- [ ] Store screenshots
 - [ ] Maestro flows: onboarding, add card, reveal+copy, add document, lock/unlock, backup/restore
 - [ ] Security checklist review (§11)
 - **Done when:** preview builds on both stores' internal tracks.

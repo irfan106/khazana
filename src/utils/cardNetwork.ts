@@ -13,7 +13,7 @@ interface NetworkRule {
 
 /**
  * Ordered most-specific first. Ambiguous prefixes (e.g. 65 — RuPay vs Discover,
- * 60 — RuPay vs Discover 6011) resolve to RuPay because Khazana is India-first;
+ * 60 — RuPay vs Discover 6011) resolve to RuPay because Vaultlet is India-first;
  * the user can always override the network.
  */
 const RULES: NetworkRule[] = [

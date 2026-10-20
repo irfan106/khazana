@@ -12,6 +12,7 @@ import {
 import { flushSensitiveClipboard } from './clipboard/secureCopy';
 import { requireSessionKey } from './crypto';
 import { closeVaultDatabase, deleteVaultDatabase, openVaultDatabase } from './db/client';
+import { cancelAllReminders } from './notifications/scheduler';
 import { deleteAllEncryptedFiles } from './storage/encryptedFileStore';
 import { purgeTempFiles } from './storage/tempFiles';
 
@@ -81,4 +82,5 @@ export async function wipeVault(): Promise<void> {
   deleteAllEncryptedFiles();
   purgeTempFiles();
   await destroyVaultKeys();
+  await cancelAllReminders().catch(() => {});
 }

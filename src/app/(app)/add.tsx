@@ -32,7 +32,7 @@ export default function AddScreen() {
       <View style={[styles.sheet, { paddingBottom: insets.bottom + 24 }]} pointerEvents="box-none">
         <Animated.View entering={riseIn(0, { distance: 16 })}>
           <Text variant="title" style={styles.heading}>
-            Add to Khazana
+            Add to Vaultlet
           </Text>
         </Animated.View>
 

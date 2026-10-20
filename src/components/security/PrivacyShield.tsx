@@ -28,7 +28,7 @@ export function PrivacyShield() {
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.canvas }]} />
       <View style={styles.content}>
         <ShieldCheck size={44} color={colors.primary} strokeWidth={1.5} />
-        <Text variant="title">Khazana</Text>
+        <Text variant="title">Vaultlet</Text>
       </View>
     </Animated.View>
   );

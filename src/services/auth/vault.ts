@@ -42,12 +42,19 @@ import {
  * A wrong PIN fails AES-GCM authentication — no PIN hash is stored anywhere.
  */
 
-const DEK_AAD = 'khazana.dek.v1';
+const DEK_AAD = 'vaultlet.dek.v1';
 const DEK_LENGTH = 32;
 export const PIN_LENGTH = 6;
 
 export type UnlockFailure =
-  | { ok: false; reason: 'wrong-pin'; attemptsLeft: number; lockedForMs: number }
+  | {
+      ok: false;
+      reason: 'wrong-pin';
+      attemptsLeft: number;
+      lockedForMs: number;
+      /** Consecutive wrong PINs so far (drives the optional wipe-after-N setting). */
+      failed: number;
+    }
   | { ok: false; reason: 'locked-out'; lockedForMs: number }
   | { ok: false; reason: 'not-initialized' }
   | { ok: false; reason: 'biometric-unavailable' }
@@ -150,6 +157,7 @@ export async function unlockWithPin(pin: string, now = Date.now()): Promise<Unlo
       reason: 'wrong-pin',
       attemptsLeft: attemptsBeforeLockout(next),
       lockedForMs: remainingLockoutMs(next, now),
+      failed: next.failed,
     };
   }
 
@@ -180,7 +188,7 @@ export async function disableBiometricUnlock(): Promise<void> {
   await deleteSecure(SECURE_KEYS.biometricEnabled).catch(() => {});
 }
 
-export async function unlockWithBiometrics(prompt = 'Unlock Khazana'): Promise<UnlockResult> {
+export async function unlockWithBiometrics(prompt = 'Unlock Vaultlet'): Promise<UnlockResult> {
   if (!(await isBiometricUnlockEnabled())) return { ok: false, reason: 'biometric-unavailable' };
 
   let dekHex: string | null;

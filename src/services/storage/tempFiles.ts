@@ -6,7 +6,7 @@ import { randomId } from '../crypto';
  * Short-lived plaintext files for things that need a real path (PDF viewer, share sheet).
  * Purged on viewer close, on every vault lock, and on app start.
  */
-const TEMP_DIR_NAME = 'khazana-tmp';
+const TEMP_DIR_NAME = 'vaultlet-tmp';
 
 /**
  * Cache folders where pickers / the scanner / the image manipulator drop their

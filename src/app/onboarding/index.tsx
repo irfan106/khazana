@@ -34,7 +34,7 @@ const SLIDES = [
   },
   {
     pill: 'Private',
-    title: 'Your Khazana,\nOnly Yours',
+    title: 'Your Vaultlet,\nOnly Yours',
     body: 'Everything stays on this phone, locked with your PIN. No accounts. No cloud.',
     tagline: 'Private by design',
   },

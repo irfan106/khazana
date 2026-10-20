@@ -4,7 +4,7 @@ import { createMMKV } from 'react-native-mmkv';
  * Non-sensitive UI preferences only (theme, haptics, onboarding flag…).
  * Anything secret belongs in SecureStore / the encrypted DB — never here.
  */
-export const preferencesStorage = createMMKV({ id: 'khazana.preferences' });
+export const preferencesStorage = createMMKV({ id: 'vaultlet.preferences' });
 
 /** zustand `persist` adapter. */
 export const preferencesStateStorage = {

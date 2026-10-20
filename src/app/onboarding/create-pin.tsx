@@ -57,7 +57,7 @@ export default function CreatePinScreen() {
 
   const title = step === 'confirm' ? 'Confirm your PIN' : 'Create your PIN';
   const subtitle =
-    step === 'confirm' ? 'Enter the same 6 digits again.' : 'Six digits to unlock Khazana.';
+    step === 'confirm' ? 'Enter the same 6 digits again.' : 'Six digits to unlock Vaultlet.';
 
   return (
     <Screen contentStyle={styles.content}>

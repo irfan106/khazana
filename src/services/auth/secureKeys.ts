@@ -3,17 +3,17 @@ import * as SecureStore from 'expo-secure-store';
 /** Keychain / Keystore item names. Versioned so the layout can migrate later. */
 export const SECURE_KEYS = {
   /** scrypt salt for the PIN KEK (hex). */
-  pinSalt: 'khazana.v1.pin.salt',
+  pinSalt: 'vaultlet.v1.pin.salt',
   /** KDF params used for the PIN KEK (JSON). */
-  pinKdf: 'khazana.v1.pin.kdf',
+  pinKdf: 'vaultlet.v1.pin.kdf',
   /** DEK sealed with the PIN KEK (hex). */
-  dekPinWrapped: 'khazana.v1.dek.pin',
+  dekPinWrapped: 'vaultlet.v1.dek.pin',
   /** DEK stored behind biometric authentication (hex). */
-  dekBiometric: 'khazana.v1.dek.bio',
+  dekBiometric: 'vaultlet.v1.dek.bio',
   /** '1' when biometric unlock is enabled — readable without a prompt. */
-  biometricEnabled: 'khazana.v1.bio.enabled',
+  biometricEnabled: 'vaultlet.v1.bio.enabled',
   /** Failed-attempt counter + lockout deadline (JSON). */
-  pinAttempts: 'khazana.v1.pin.attempts',
+  pinAttempts: 'vaultlet.v1.pin.attempts',
 } as const;
 
 /** Never leaves the device, unreadable while the device is locked. */
