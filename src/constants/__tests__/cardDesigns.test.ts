@@ -9,6 +9,8 @@ import {
   designForCatalogCard,
   detectCardDesign,
   findCatalogCard,
+  searchBanks,
+  searchCards,
   suggestedLookId,
 } from '../cardDesigns';
 
@@ -78,5 +80,30 @@ describe('detectCardDesign', () => {
     );
     expect(bankDesignFor('hdfc bank')?.id).toBe('bank-hdfc');
     expect(suggestedLookId({ issuer: 'Some Co-op Bank' })).toBeNull();
+  });
+});
+
+describe('card search', () => {
+  it('finds a card by bank and part of its name', () => {
+    expect(searchCards('hdfc mill')[0]?.id).toBe('hdfc-millennia');
+    expect(searchCards('millennia')[0]?.id).toBe('hdfc-millennia');
+  });
+
+  it('knows short bank names', () => {
+    expect(searchCards('sbi').every((card) => card.bank === 'State Bank of India')).toBe(true);
+    expect(searchBanks('amex')).toEqual(['American Express']);
+    expect(searchBanks('pnb')).toEqual(['Punjab National Bank']);
+  });
+
+  it('shows popular cards from different banks before anything is typed', () => {
+    const cards = searchCards('');
+    expect(cards).toHaveLength(8);
+    expect(new Set(cards.map((card) => card.bank)).size).toBeGreaterThan(4);
+    expect(searchBanks('')[0]).toBe('HDFC Bank');
+  });
+
+  it('finds nothing for unknown text', () => {
+    expect(searchCards('zzzz')).toEqual([]);
+    expect(searchBanks('zzzz')).toEqual([]);
   });
 });

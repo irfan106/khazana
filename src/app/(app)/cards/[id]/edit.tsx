@@ -72,7 +72,8 @@ export default function EditCardScreen() {
           initialValues={initialValues}
           submitLabel="Save changes"
           hasSavedPin={card.hasPin}
-          followLook={false}
+          editing
+          startStep={1}
           onAddAccount={() => router.push('/accounts/new')}
           onSubmit={async (values) => {
             try {

@@ -4,7 +4,6 @@ export * from './CardDetailSheet';
 export * from './CardFace';
 export * from './CardFlip';
 export * from './CardForm';
-export * from './CardKindPicker';
 export * from './CardStack';
 export * from './NetworkLogo';
 export * from './ThemePicker';

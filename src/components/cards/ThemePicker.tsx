@@ -15,9 +15,41 @@ interface ThemePickerProps {
 
 const SWATCH_WIDTH = 76;
 
+/** A card look as a small card-shaped swatch, optionally ticked. */
+export function LookSwatch({
+  theme,
+  width = SWATCH_WIDTH,
+  checked = false,
+}: {
+  theme: CardTheme;
+  width?: number;
+  checked?: boolean;
+}) {
+  const { colors, isDark } = useTheme();
+  return (
+    <LinearGradient
+      colors={theme.colors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
+      style={[
+        styles.swatch,
+        { width, height: width / 1.586, borderRadius: Math.max(6, width / 7.6) },
+        theme.edge && { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: theme.edge },
+      ]}
+    >
+      <CardArt art={theme.art} />
+      {checked && (
+        <View style={styles.check}>
+          <Check size={14} color={isDark ? colors.inkInverse : colors.primary} strokeWidth={2.4} />
+        </View>
+      )}
+    </LinearGradient>
+  );
+}
+
 /** Horizontal row of mini cards; the selected theme gets a ring + check. */
 export function ThemePicker({ value, onChange, suggestions = [] }: ThemePickerProps) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const suggestedIds = new Set(suggestions.map((theme) => theme.id));
   const themes = [...suggestions, ...cardThemeList.filter((theme) => !suggestedIds.has(theme.id))];
 
@@ -42,29 +74,7 @@ export function ThemePicker({ value, onChange, suggestions = [] }: ThemePickerPr
             style={styles.item}
           >
             <View style={[styles.ring, { borderColor: selected ? colors.primary : 'transparent' }]}>
-              <LinearGradient
-                colors={theme.colors}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={[
-                  styles.swatch,
-                  theme.edge && {
-                    borderWidth: StyleSheet.hairlineWidth * 2,
-                    borderColor: theme.edge,
-                  },
-                ]}
-              >
-                <CardArt art={theme.art} />
-                {selected && (
-                  <View style={styles.check}>
-                    <Check
-                      size={14}
-                      color={isDark ? colors.inkInverse : colors.primary}
-                      strokeWidth={2.4}
-                    />
-                  </View>
-                )}
-              </LinearGradient>
+              <LookSwatch theme={theme} checked={selected} />
             </View>
             <Text variant="caption" color={selected ? 'primary' : 'inkMuted'} numberOfLines={1}>
               {theme.name}
@@ -86,9 +96,6 @@ const styles = StyleSheet.create({
   item: { alignItems: 'center', gap: 4, width: SWATCH_WIDTH + 8 },
   ring: { borderWidth: 2, borderRadius: 14, padding: 2 },
   swatch: {
-    width: SWATCH_WIDTH,
-    height: SWATCH_WIDTH / 1.586,
-    borderRadius: 10,
     overflow: 'hidden',
     alignItems: 'flex-end',
     justifyContent: 'flex-start',

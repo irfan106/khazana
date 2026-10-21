@@ -1,5 +1,6 @@
 import type { CardArtSpec, CardTheme } from '@/design-system/tokens/cardThemes';
 
+import { BANKS as BANK_LIST } from './banks';
 import { type CatalogCard, CARD_CATALOG } from './cardCatalog';
 
 /**
@@ -946,6 +947,69 @@ export function detectCardDesign(input: {
   const match = findCatalogCard(input.issuer, `${input.nickname ?? ''} ${input.text ?? ''}`);
   const productLook = match ? designForCatalogCard(match.id) : undefined;
   return productLook ?? bankDesignFor(input.issuer) ?? null;
+}
+
+const searchTokens = (query: string) => words(query).trim().split(' ').filter(Boolean);
+
+/** Bank names to search: the known banks, then any the catalog adds. */
+const BANK_NAMES = [
+  ...new Set([...BANK_LIST.map((bank) => bank.name), ...ALL_CARDS.map((card) => card.bank)]),
+];
+const bankText = (bank: string) =>
+  words([bank, ...(BANK_LIST.find((info) => sameBank(info.name, bank))?.aliases ?? [])].join(' '));
+
+/** A few designed cards from different banks, for an empty search. */
+function popularCards(limit: number): CatalogCard[] {
+  const byBank = new Map<string, CardDesign[]>();
+  for (const design of PRODUCTS)
+    byBank.set(design.bank, [...(byBank.get(design.bank) ?? []), design]);
+  const picks: CatalogCard[] = [];
+  for (let round = 0; picks.length < limit; round++) {
+    const designs = [...byBank.values()].map((list) => list[round]).filter((d) => d != null);
+    if (designs.length === 0) break;
+    for (const design of designs) {
+      const card = ALL_CARDS.find((c) => c.id === design.id);
+      if (card && picks.length < limit) picks.push(card);
+    }
+  }
+  return picks;
+}
+
+/**
+ * Credit cards matching what was typed ("hdfc mill", "amex gold"). Every word must
+ * appear in the card's name, alias or bank; name matches rank above bank matches,
+ * and cards with a look above those without. Empty text gives popular cards.
+ */
+export function searchCards(query: string, limit = 8): CatalogCard[] {
+  const tokens = searchTokens(query);
+  if (tokens.length === 0) return popularCards(limit);
+  const scored = ALL_CARDS.flatMap((card) => {
+    const look = designForCatalogCard(card.id);
+    const name = words([card.name, ...(look?.aliases ?? [])].join(' '));
+    const bank = bankText(card.bank);
+    let score = look ? 0.5 : 0;
+    for (const token of tokens) {
+      if (name.includes(` ${token}`)) score += 3;
+      else if (name.includes(token)) score += 2;
+      else if (bank.includes(` ${token}`)) score += 1;
+      else return [];
+    }
+    return [{ card, score }];
+  });
+  return scored
+    .sort((a, b) => b.score - a.score || a.card.name.localeCompare(b.card.name))
+    .slice(0, limit)
+    .map(({ card }) => card);
+}
+
+/** Banks matching what was typed, by name or short name ("sbi"). Empty text gives the common ones. */
+export function searchBanks(query: string, limit = 6): string[] {
+  const tokens = searchTokens(query);
+  if (tokens.length === 0) return BANK_NAMES.slice(0, limit);
+  return BANK_NAMES.filter((bank) => {
+    const text = bankText(bank);
+    return tokens.every((token) => text.includes(` ${token}`));
+  }).slice(0, limit);
 }
 
 /** Look id to start a card with, or null to keep the user's default look. */
