@@ -7,6 +7,7 @@ import {
   CreditCard,
   FileText,
   type LucideIcon,
+  Target,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Linking, ScrollView, StyleSheet, View } from 'react-native';
@@ -39,6 +40,7 @@ const KIND_ICONS: Record<ReminderKind, LucideIcon> = {
   bill_due: CalendarClock,
   card_expiry: CreditCard,
   doc_expiry: FileText,
+  milestone: Target,
   custom: BellRing,
 };
 

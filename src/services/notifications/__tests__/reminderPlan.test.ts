@@ -111,3 +111,37 @@ describe('planReminders', () => {
     expect(bill!.title).toBe('HDFC Bank bill due on the 15th');
   });
 });
+
+describe('spend target reminders', () => {
+  const only = { ...prefs, cardExpiry: false };
+  const noBill = { ...card, dueDay: null, renewalMonth: 3 };
+  const target = {
+    cardId: 'c1',
+    title: 'Annual fee waiver',
+    target: 200_000_00,
+    spent: 150_000_00,
+  };
+
+  it('reminds 30 days before the card year renews when a target is short', () => {
+    const [reminder] = planReminders([noBill], [], only, now, [target]);
+    expect(reminder).toMatchObject({ kind: 'milestone', entityId: 'c1' });
+    expect(reminder!.title).toMatch(/^Regalia: .*50,000 more for Annual fee waiver$/);
+    // 1 Mar 2027 minus 30 days.
+    expect(new Date(reminder!.fireAt)).toEqual(new Date(2027, 0, 30, 9, 0));
+  });
+
+  it('skips cards without a renewal month and targets already reached', () => {
+    expect(planReminders([{ ...noBill, renewalMonth: null }], [], only, now, [target])).toEqual([]);
+    expect(planReminders([noBill], [], only, now, [{ ...target, spent: target.target }])).toEqual(
+      [],
+    );
+  });
+
+  it('sums up several open targets in one reminder', () => {
+    const [reminder] = planReminders([noBill], [], only, now, [
+      target,
+      { ...target, title: 'Bonus' },
+    ]);
+    expect(reminder!.title).toBe('Regalia: 2 spend targets not reached yet');
+  });
+});

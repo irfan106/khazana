@@ -52,7 +52,13 @@ export async function requestNotificationPermission(): Promise<boolean> {
 
 function planFromVault(preferences: ReminderPreferences): PlannedReminder[] {
   const repos = repositories();
-  return planReminders(repos.cards.list(), repos.documents.list(), preferences);
+  return planReminders(
+    repos.cards.list(),
+    repos.documents.list(),
+    preferences,
+    new Date(),
+    repos.milestones.list(),
+  );
 }
 
 /** Reminders as the reminders screen shows them. Requires an unlocked vault. */

@@ -1,4 +1,5 @@
 import type { EntityType, ReminderKind, ReminderRepeat } from '../../interfaces';
+import { formatMoney } from '../../utils/money';
 
 /**
  * Which reminders should exist right now (PLAN §8.11). Pure: the scheduler diffs this
@@ -6,6 +7,7 @@ import type { EntityType, ReminderKind, ReminderRepeat } from '../../interfaces'
  */
 
 export interface ReminderPreferences {
+  /** Bill due dates and spend targets before the card year renews. */
   bills: boolean;
   cardExpiry: boolean;
   documentExpiry: boolean;
@@ -20,6 +22,15 @@ export interface PlanCard {
   dueDay: number | null;
   expMonth: number;
   expYear: number;
+  /** Month the card year renews, 1–12. */
+  renewalMonth?: number | null;
+}
+
+export interface PlanMilestone {
+  cardId: string;
+  title: string;
+  target: number;
+  spent: number;
 }
 
 export interface PlanDocument {
@@ -46,6 +57,7 @@ export interface PlannedReminder {
 export const REMINDER_HOUR = 9;
 export const DOCUMENT_LEADS = [90, 30, 7];
 const CARD_EXPIRY_LEAD = 30;
+export const MILESTONE_LEAD = 30;
 /** Monthly triggers must exist in every month. */
 const MAX_MONTHLY_DAY = 28;
 
@@ -93,16 +105,45 @@ function minusDays(date: Date, days: number): Date {
 
 const cardName = (card: PlanCard) => card.nickname.trim() || card.issuer;
 
+/** Next reminder `MILESTONE_LEAD` days before the card year renews on the 1st of `month`. */
+export function milestoneReminderDate(month: number, now: Date): Date {
+  for (let year = now.getFullYear(); ; year++) {
+    const fireAt = minusDays(atReminderHour(year, month - 1, 1), MILESTONE_LEAD);
+    if (fireAt > now) return fireAt;
+  }
+}
+
 export function planReminders(
   cards: PlanCard[],
   documents: PlanDocument[],
   preferences: ReminderPreferences,
   now = new Date(),
+  milestones: PlanMilestone[] = [],
 ): PlannedReminder[] {
   const planned: PlannedReminder[] = [];
 
   for (const card of cards) {
     const name = cardName(card);
+
+    // One reminder per card for spend targets still short when the year is nearly up.
+    const open = milestones.filter((m) => m.cardId === card.id && m.spent < m.target);
+    if (preferences.bills && card.renewalMonth && open.length > 0) {
+      const only = open.length === 1 ? open[0]! : null;
+      planned.push({
+        key: reminderKey('card', card.id, 'milestone', MILESTONE_LEAD),
+        entityType: 'card',
+        entityId: card.id,
+        kind: 'milestone',
+        leadDays: MILESTONE_LEAD,
+        fireAt: milestoneReminderDate(card.renewalMonth, now).toISOString(),
+        repeat: 'none',
+        monthlyDay: null,
+        title: only
+          ? `${name}: ${formatMoney(only.target - only.spent)} more for ${only.title}`
+          : `${name}: ${open.length} spend targets not reached yet`,
+        body: `Your card year renews in ${MONTHS[card.renewalMonth - 1]}. Spend before then to reach the target.`,
+      });
+    }
 
     if (preferences.bills && card.dueDay) {
       const lead = preferences.billLeadDays;

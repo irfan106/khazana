@@ -1,5 +1,6 @@
 import { getDatabase } from '../db/client';
 import { createAccountRepository } from './accountRepository';
+import { createBenefitRepository, createMilestoneRepository } from './benefitRepository';
 import { createCardRepository } from './cardRepository';
 import { createDocumentRepository } from './documentRepository';
 import { createLoginRepository } from './loginRepository';
@@ -7,6 +8,7 @@ import { createReminderRepository } from './reminderRepository';
 import { createTagRepository } from './tagRepository';
 
 export * from './accountRepository';
+export * from './benefitRepository';
 export * from './cardRepository';
 export * from './documentRepository';
 export * from './loginRepository';
@@ -19,6 +21,8 @@ export function repositories() {
   const db = getDatabase();
   return {
     accounts: createAccountRepository(db),
+    benefits: createBenefitRepository(db),
+    milestones: createMilestoneRepository(db),
     cards: createCardRepository(db),
     documents: createDocumentRepository(db),
     logins: createLoginRepository(db),

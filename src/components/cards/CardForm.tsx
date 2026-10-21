@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { suggestBanks, themeForBank } from '@/constants/banks';
+import { helplinesFor } from '@/constants/helplines';
 import {
   Button,
   Chip,
@@ -27,6 +28,7 @@ import {
   NETWORK_LABELS,
   onlyDigits,
 } from '@/utils/cardNetwork';
+import { MONTH_NAMES } from '@/utils/benefits';
 import { formatExpiryInput } from '@/utils/expiry';
 import { formatMoneyInput } from '@/utils/money';
 import { cardFormSchema, type CardFormValues } from '@/validation/cardSchema';
@@ -384,6 +386,28 @@ export function CardForm({
         )}
       </Section>
 
+      <Section title="If it's lost" index={4}>
+        <Controller
+          control={control}
+          name="helpline"
+          render={({ field, fieldState }) => (
+            <TextField
+              label="Block-card number (optional)"
+              helper={
+                helplinesFor(values.issuer ?? '').length > 0
+                  ? `Leave empty to use ${values.issuer}'s listed number.`
+                  : 'The number on the back of your card, for blocking it fast.'
+              }
+              value={field.value}
+              onBlur={field.onBlur}
+              onChangeText={field.onChange}
+              keyboardType="phone-pad"
+              error={fieldState.error?.message}
+            />
+          )}
+        />
+      </Section>
+
       {values.kind === 'credit' && (
         <Section title="Limit & billing" index={4}>
           <View style={styles.row}>
@@ -402,6 +426,36 @@ export function CardForm({
               <DayField control={control} name="dueDay" label="Due day" />
             </View>
           </View>
+          <Controller
+            control={control}
+            name="renewalMonth"
+            render={({ field }) => (
+              <View style={styles.linked}>
+                <Text variant="caption" color="inkMuted">
+                  Card year renews in (for fee-waiver targets)
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  contentContainerStyle={styles.months}
+                  style={styles.bleed}
+                >
+                  {MONTH_NAMES.map((name, index) => {
+                    const value = String(index + 1);
+                    return (
+                      <Chip
+                        key={name}
+                        label={name.slice(0, 3)}
+                        selected={field.value === value}
+                        onPress={() => field.onChange(field.value === value ? '' : value)}
+                      />
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
+          />
         </Section>
       )}
 
@@ -528,4 +582,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   linked: { gap: 8 },
+  bleed: { marginHorizontal: -SCREEN_GUTTER },
+  months: { gap: 8, paddingHorizontal: SCREEN_GUTTER },
 });

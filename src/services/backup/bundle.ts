@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import {
   bankAccounts,
+  cardBenefits,
+  cardMilestones,
   cards,
   documentFiles,
   documents,
@@ -13,9 +15,10 @@ import {
 import type { AppDatabase } from '../db/types';
 
 /** Bump when the bundle shape changes; `parseBundle` must keep reading older versions. */
-export const BUNDLE_SCHEMA_VERSION = 3;
+export const BUNDLE_SCHEMA_VERSION = 4;
 
-// v2: bank accounts, card PIN + linked account. v3: logins.
+// v2: bank accounts, card PIN + linked account. v3: logins. v4: benefits, spend
+// targets, card renewal month + helpline.
 
 const iso = z.string().min(1);
 const nullableText = z.string().nullable();
@@ -44,6 +47,8 @@ const cardSchema = z.object({
   cvv: nullableText,
   pin: nullableText.default(null),
   accountId: nullableText.default(null),
+  renewalMonth: z.number().int().min(1).max(12).nullable().default(null),
+  helpline: nullableText.default(null),
   currency: z.string(),
   creditLimit: z.number().int().nullable(),
   outstanding: z.number().int().nullable(),
@@ -98,6 +103,39 @@ const loginSchema = z.object({
   archivedAt: nullableText,
 });
 
+const benefitSchema = z.object({
+  id: z.string().min(1),
+  cardId: z.string().min(1),
+  category: z.enum([
+    'online',
+    'dining',
+    'travel',
+    'fuel',
+    'groceries',
+    'entertainment',
+    'utilities',
+    'upi',
+    'lounge',
+    'other',
+  ]),
+  merchant: nullableText,
+  rewardRate: z.number().min(0).max(100).nullable(),
+  description: z.string().min(1),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+const milestoneSchema = z.object({
+  id: z.string().min(1),
+  cardId: z.string().min(1),
+  title: z.string().min(1),
+  target: z.number().int().positive(),
+  spent: z.number().int().nonnegative(),
+  periodStart: iso,
+  createdAt: iso,
+  updatedAt: iso,
+});
+
 const documentSchema = z.object({
   id: z.string().min(1),
   type: z.enum([
@@ -143,7 +181,7 @@ const reminderSchema = z.object({
   id: z.string().min(1),
   entityType: z.enum(['card', 'document']),
   entityId: z.string().min(1),
-  kind: z.enum(['bill_due', 'card_expiry', 'doc_expiry', 'custom']),
+  kind: z.enum(['bill_due', 'card_expiry', 'doc_expiry', 'milestone', 'custom']),
   leadDays: z.number().int(),
   fireAt: iso,
   repeat: z.enum(['none', 'monthly']),
@@ -166,10 +204,17 @@ const entityTagSchema = z.object({
 });
 
 export const bundleSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(BUNDLE_SCHEMA_VERSION)]),
+  schemaVersion: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(BUNDLE_SCHEMA_VERSION),
+  ]),
   exportedAt: iso,
   accounts: z.array(accountSchema).default([]),
   logins: z.array(loginSchema).default([]),
+  benefits: z.array(benefitSchema).default([]),
+  milestones: z.array(milestoneSchema).default([]),
   cards: z.array(cardSchema),
   documents: z.array(documentSchema),
   files: z.array(fileSchema),
@@ -223,6 +268,8 @@ export async function collectBundle(
     exportedAt: now.toISOString(),
     accounts: db.select().from(bankAccounts).all(),
     logins: db.select().from(logins).all(),
+    benefits: db.select().from(cardBenefits).all(),
+    milestones: db.select().from(cardMilestones).all(),
     cards: db.select().from(cards).all(),
     documents: db.select().from(documents).all(),
     files,
@@ -273,10 +320,14 @@ export function applyBundle(
       tx.delete(cards).run();
       tx.delete(bankAccounts).run();
       tx.delete(logins).run();
+      tx.delete(cardBenefits).run();
+      tx.delete(cardMilestones).run();
     }
 
     const existing = (rows: { id: string }[]) => new Set(rows.map((row) => row.id));
     const accountIds = existing(tx.select({ id: bankAccounts.id }).from(bankAccounts).all());
+    const benefitIds = existing(tx.select({ id: cardBenefits.id }).from(cardBenefits).all());
+    const milestoneIds = existing(tx.select({ id: cardMilestones.id }).from(cardMilestones).all());
     const loginIds = existing(tx.select({ id: logins.id }).from(logins).all());
     const cardIds = existing(tx.select({ id: cards.id }).from(cards).all());
     const documentIds = existing(tx.select({ id: documents.id }).from(documents).all());
@@ -307,6 +358,17 @@ export function applyBundle(
         .values({ ...card, accountId })
         .run();
       added.cards += 1;
+    }
+
+    // Perks and targets only join cards that exist after this import.
+    const allCardIds = new Set([...cardIds, ...bundle.cards.map((card) => card.id)]);
+    for (const benefit of bundle.benefits) {
+      if (benefitIds.has(benefit.id) || !allCardIds.has(benefit.cardId)) continue;
+      tx.insert(cardBenefits).values(benefit).run();
+    }
+    for (const milestone of bundle.milestones) {
+      if (milestoneIds.has(milestone.id) || !allCardIds.has(milestone.cardId)) continue;
+      tx.insert(cardMilestones).values(milestone).run();
     }
 
     const newDocumentIds = new Set<string>();

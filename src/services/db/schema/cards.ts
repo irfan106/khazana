@@ -21,6 +21,10 @@ export const cards = sqliteTable(
     pin: text('pin'),
     /** Bank account a debit card draws from. */
     accountId: text('account_id'),
+    /** Month the card year (and annual fee) renews, 1–12. */
+    renewalMonth: integer('renewal_month'),
+    /** Own block-card number, overriding the bank's listed helpline. */
+    helpline: text('helpline'),
     currency: text('currency').notNull().default('INR'),
     creditLimit: integer('credit_limit'),
     outstanding: integer('outstanding'),

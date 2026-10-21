@@ -18,6 +18,8 @@ const card = (overrides: Partial<CardSummary>): CardSummary => ({
   hasCvv: true,
   hasPin: false,
   accountId: null,
+  renewalMonth: null,
+  helpline: null,
   currency: 'INR',
   creditLimit: null,
   outstanding: null,

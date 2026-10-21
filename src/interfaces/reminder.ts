@@ -1,6 +1,6 @@
 import type { EntityId, EntityType, ISODateString, Timestamps } from './common';
 
-export type ReminderKind = 'bill_due' | 'card_expiry' | 'doc_expiry' | 'custom';
+export type ReminderKind = 'bill_due' | 'card_expiry' | 'doc_expiry' | 'milestone' | 'custom';
 export type ReminderRepeat = 'none' | 'monthly';
 
 export interface Reminder extends Timestamps {

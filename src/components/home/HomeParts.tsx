@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
-import { CardFace, themeOf, toFaceData } from '@/components/cards';
+import { BenefitIcon, CardFace, themeOf, toFaceData } from '@/components/cards';
 import { DocumentTypeIcon } from '@/components/documents';
 import { DOCUMENT_TYPES } from '@/constants/documentTypes';
 import {
@@ -20,8 +20,9 @@ import {
   Text,
   useTheme,
 } from '@/design-system';
-import type { CardSummary, DocumentType } from '@/interfaces';
+import type { BenefitCategory, CardSummary, DocumentType } from '@/interfaces';
 import type { AttentionItem } from '@/utils/attention';
+import { BENEFIT_CATEGORY_LABELS } from '@/utils/benefits';
 import { formatMoney } from '@/utils/money';
 
 /** Section caption with an optional "See all" link. */
@@ -270,6 +271,44 @@ export function AttentionList({
   );
 }
 
+/** Spend categories you have perks for; each opens the best card for it. */
+export function BenefitChips({
+  categories,
+  onOpen,
+}: {
+  categories: BenefitCategory[];
+  onOpen: (category: BenefitCategory) => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={styles.tiles}
+      style={styles.bleed}
+    >
+      {categories.map((category) => (
+        <PressableScale
+          key={category}
+          accessibilityRole="button"
+          accessibilityLabel={`Best card for ${BENEFIT_CATEGORY_LABELS[category]}`}
+          onPress={() => onOpen(category)}
+          scaleTo={0.95}
+          style={[
+            styles.benefitChip,
+            { backgroundColor: colors.surface, borderColor: colors.glassBorder },
+          ]}
+        >
+          <BenefitIcon category={category} size={28} />
+          <Text variant="label" numberOfLines={1}>
+            {BENEFIT_CATEGORY_LABELS[category]}
+          </Text>
+        </PressableScale>
+      ))}
+    </ScrollView>
+  );
+}
+
 export interface DocumentTypeSummary {
   type: DocumentType;
   count: number;
@@ -359,6 +398,16 @@ const styles = StyleSheet.create({
   cardsRow: { gap: 12, paddingHorizontal: SCREEN_GUTTER },
   tiles: { gap: 10, paddingHorizontal: SCREEN_GUTTER },
   tile: { width: TILE_WIDTH, padding: 12, gap: 10 },
+  benefitChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 6,
+    paddingRight: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+  },
   tileText: { gap: 2 },
   flag: { position: 'absolute', top: 12, right: 12, width: 8, height: 8, borderRadius: 4 },
   panel: { paddingHorizontal: 16, paddingVertical: 4 },

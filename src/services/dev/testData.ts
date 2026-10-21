@@ -2,7 +2,13 @@ import { zlibSync } from 'fflate';
 
 import { BANKS } from '@/constants/banks';
 import { documentTypeSpec } from '@/constants/documentTypes';
-import type { CardKind, CardNetwork, DocumentFileRole, DocumentType } from '@/interfaces';
+import type {
+  BenefitCategory,
+  CardKind,
+  CardNetwork,
+  DocumentFileRole,
+  DocumentType,
+} from '@/interfaces';
 import { verhoeffCheckDigit } from '@/utils/verhoeff';
 import { accountFormSchema, emptyAccountForm, toAccountInput } from '@/validation/accountSchema';
 import { cardFormSchema, toNewCardInput } from '@/validation/cardSchema';
@@ -156,6 +162,8 @@ function cardValues(index: number, random: Random, accountIds: string[]) {
     cvv: index % 5 === 4 ? '' : digits(random, cvvLength),
     pin: index % 3 === 0 ? '' : digits(random, 4),
     removePin: false,
+    renewalMonth: isCredit && index % 3 !== 2 ? String(1 + (index % 12)) : '',
+    helpline: index % 17 === 16 ? '1800 000 1234' : '',
     accountId:
       kind === 'debit' && accountIds.length > 0 ? accountIds[index % accountIds.length]! : '',
     issuer: bank,
@@ -202,6 +210,40 @@ function accountValues(index: number, random: Random) {
     notes: TEST_DATA_MARK,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Benefits
+
+const BENEFIT_SEEDS: {
+  category: BenefitCategory;
+  merchant?: string;
+  rewardRate?: number;
+  description: string;
+}[][] = [
+  [
+    { category: 'online', merchant: 'Flipkart', rewardRate: 5, description: '5% cashback' },
+    { category: 'dining', rewardRate: 4, description: '4% back on Swiggy and Zomato' },
+  ],
+  [
+    { category: 'travel', rewardRate: 6.5, description: '10X points on flights and hotels' },
+    { category: 'lounge', description: '8 domestic lounge visits a year' },
+  ],
+  [
+    {
+      category: 'online',
+      merchant: 'Amazon',
+      rewardRate: 5,
+      description: '5% back for Prime members',
+    },
+    { category: 'other', rewardRate: 1, description: '1% back on everything else' },
+  ],
+  [{ category: 'fuel', rewardRate: 1, description: '1% fuel surcharge waiver' }],
+  [
+    { category: 'upi', rewardRate: 1.5, description: '1.5% back on RuPay UPI spends' },
+    { category: 'groceries', rewardRate: 2, description: '2% on BigBasket and Blinkit' },
+  ],
+  [{ category: 'entertainment', rewardRate: 10, description: 'Buy 1 get 1 movie tickets' }],
+];
 
 // ---------------------------------------------------------------------------
 // Logins
@@ -534,7 +576,24 @@ export async function addTestData(
       throw new Error(`Test card ${index + 1}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
     }
     const input = toNewCardInput(parsed.data);
-    repos.cards.create({ ...input, isFavorite: index % 9 === 0, isFrozen: index % 11 === 5 });
+    const card = repos.cards.create({
+      ...input,
+      isFavorite: index % 9 === 0,
+      isFrozen: index % 11 === 5,
+    });
+    if (card.kind === 'credit' && index < 24) {
+      const perks = BENEFIT_SEEDS[index % BENEFIT_SEEDS.length]!;
+      for (const perk of perks) repos.benefits.create({ cardId: card.id, ...perk });
+      if (index % 2 === 0) {
+        const target = [200_000_00, 500_000_00, 100_000_00][index % 3]!;
+        repos.milestones.create({
+          cardId: card.id,
+          title: index % 4 === 0 ? 'Annual fee waiver' : 'Milestone bonus',
+          target,
+          spent: Math.round(target * [0.2, 0.65, 1.1, 0.9][index % 4]!),
+        });
+      }
+    }
     result.cards++;
     onProgress?.({ done: result.cards, total });
     if (index % 5 === 4) await yield_();

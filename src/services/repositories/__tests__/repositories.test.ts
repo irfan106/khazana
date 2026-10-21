@@ -3,6 +3,10 @@
  */
 import type { NewCardInput } from '@/interfaces';
 import { createAccountRepository } from '@/services/repositories/accountRepository';
+import {
+  createBenefitRepository,
+  createMilestoneRepository,
+} from '@/services/repositories/benefitRepository';
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
 import { createLoginRepository } from '@/services/repositories/loginRepository';
@@ -365,5 +369,45 @@ describe('login repository', () => {
 
     logins.remove(login.id);
     expect(logins.list()).toHaveLength(0);
+  });
+});
+
+describe('benefit and milestone repositories', () => {
+  it('stores perks, validates rates and goes away with the card', () => {
+    const cards = createCardRepository(testDb.db);
+    const benefits = createBenefitRepository(testDb.db);
+    const milestones = createMilestoneRepository(testDb.db);
+    const card = cards.create(sampleCard);
+
+    const perk = benefits.create({
+      cardId: card.id,
+      category: 'online',
+      merchant: ' Flipkart ',
+      rewardRate: 5,
+      description: ' 5% cashback ',
+    });
+    expect(perk).toMatchObject({ merchant: 'Flipkart', description: '5% cashback', rewardRate: 5 });
+    expect(() => benefits.update(perk.id, { rewardRate: 120 })).toThrow();
+    expect(() =>
+      benefits.create({ cardId: card.id, category: 'fuel', description: ' ' }),
+    ).toThrow();
+
+    const target = milestones.create({ cardId: card.id, title: 'Fee waiver', target: 200_000_00 });
+    expect(milestones.addSpend(target.id, 5_000_00).spent).toBe(5_000_00);
+    expect(milestones.addSpend(target.id, 2_500_00).spent).toBe(7_500_00);
+    expect(milestones.reset(target.id).spent).toBe(0);
+    expect(() => milestones.create({ cardId: card.id, title: 'x', target: 0 })).toThrow();
+
+    cards.remove(card.id);
+    expect(benefits.list()).toHaveLength(0);
+    expect(milestones.list()).toHaveLength(0);
+  });
+
+  it('saves the renewal month and own helpline on the card', () => {
+    const cards = createCardRepository(testDb.db);
+    const card = cards.create({ ...sampleCard, renewalMonth: 3, helpline: ' 1800 123 4567 ' });
+    expect(card).toMatchObject({ renewalMonth: 3, helpline: '1800 123 4567' });
+    expect(cards.update(card.id, { helpline: '' }).helpline).toBeNull();
+    expect(() => cards.update(card.id, { renewalMonth: 13 })).toThrow('Invalid renewal month.');
   });
 });

@@ -1,4 +1,5 @@
 export * from './CardBack';
+export * from './CardExtras';
 export * from './CardDetailSheet';
 export * from './CardFace';
 export * from './CardFlip';

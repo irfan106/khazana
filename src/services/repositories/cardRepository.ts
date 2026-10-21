@@ -1,7 +1,7 @@
 import { and, asc, eq, isNull, max, sql } from 'drizzle-orm';
 
 import type { CardSecret, CardSummary, CardUpdate, NewCardInput } from '../../interfaces/card';
-import { cards, entityTags, reminders } from '../db/schema';
+import { cardBenefits, cardMilestones, cards, entityTags, reminders } from '../db/schema';
 import type { AppDatabase } from '../db/types';
 import { definedOnly, newId, NotFoundError, nowIso } from './shared';
 
@@ -19,6 +19,8 @@ const summaryColumns = {
   hasCvv: sql<number>`(${cards.cvv} IS NOT NULL)`,
   hasPin: sql<number>`(${cards.pin} IS NOT NULL)`,
   accountId: cards.accountId,
+  renewalMonth: cards.renewalMonth,
+  helpline: cards.helpline,
   currency: cards.currency,
   creditLimit: cards.creditLimit,
   outstanding: cards.outstanding,
@@ -59,6 +61,15 @@ function normalizePan(pan: string): string {
   }
   return digits;
 }
+
+function normalizeRenewalMonth(month: number | null | undefined): number | null {
+  if (month == null) return null;
+  if (!Number.isInteger(month) || month < 1 || month > 12)
+    throw new Error('Invalid renewal month.');
+  return month;
+}
+
+const normalizeHelpline = (value: string | null | undefined) => value?.trim() || null;
 
 function assertExpiry(month: number, year: number) {
   if (!Number.isInteger(month) || month < 1 || month > 12) throw new Error('Invalid expiry month.');
@@ -142,6 +153,8 @@ export function createCardRepository(db: AppDatabase) {
           cvv: input.cvv?.trim() || null,
           pin: normalizePin(input.pin),
           accountId: input.accountId ?? null,
+          renewalMonth: normalizeRenewalMonth(input.renewalMonth),
+          helpline: normalizeHelpline(input.helpline),
           expMonth: input.expMonth,
           expYear: input.expYear,
           currency: input.currency ?? 'INR',
@@ -164,7 +177,8 @@ export function createCardRepository(db: AppDatabase) {
 
     update(id: string, patch: CardUpdate): CardSummary {
       require(id);
-      const { pan, cvv, pin, expMonth, expYear, ...rest } = definedOnly(patch);
+      const { pan, cvv, pin, expMonth, expYear, renewalMonth, helpline, ...rest } =
+        definedOnly(patch);
       const changes: Partial<typeof cards.$inferInsert> = { ...rest, updatedAt: nowIso() };
 
       if (pan !== undefined) {
@@ -173,6 +187,8 @@ export function createCardRepository(db: AppDatabase) {
       }
       if (cvv !== undefined) changes.cvv = cvv?.trim() || null;
       if (pin !== undefined) changes.pin = normalizePin(pin);
+      if (renewalMonth !== undefined) changes.renewalMonth = normalizeRenewalMonth(renewalMonth);
+      if (helpline !== undefined) changes.helpline = normalizeHelpline(helpline);
       if (expMonth !== undefined || expYear !== undefined) {
         const current = require(id);
         const month = expMonth ?? current.expMonth;
@@ -191,7 +207,7 @@ export function createCardRepository(db: AppDatabase) {
       db.update(cards).set({ sortOrder, updatedAt: nowIso() }).where(eq(cards.id, id)).run();
     },
 
-    /** Deletes the card plus its reminders and tag links. */
+    /** Deletes the card plus its reminders, tag links, benefits and spend targets. */
     remove(id: string): void {
       db.transaction((tx) => {
         tx.delete(reminders)
@@ -200,6 +216,8 @@ export function createCardRepository(db: AppDatabase) {
         tx.delete(entityTags)
           .where(and(eq(entityTags.entityType, 'card'), eq(entityTags.entityId, id)))
           .run();
+        tx.delete(cardBenefits).where(eq(cardBenefits.cardId, id)).run();
+        tx.delete(cardMilestones).where(eq(cardMilestones.cardId, id)).run();
         tx.delete(cards).where(eq(cards.id, id)).run();
       });
     },

@@ -9,6 +9,7 @@ import { EmptyState, TAB_BAR_CLEARANCE } from '@/components/common';
 import { LoginList } from '@/components/logins';
 import {
   AttentionList,
+  BenefitChips,
   CardsRow,
   DocumentTypeTiles,
   HomeSection,
@@ -18,11 +19,13 @@ import {
 import { DOCUMENT_TYPE_ORDER } from '@/constants/documentTypes';
 import { GlassSurface, IconButton, riseIn, Screen, Text } from '@/design-system';
 import { useAccounts } from '@/hooks/useAccounts';
+import { useBenefits } from '@/hooks/useBenefits';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
 import { useLoginHealth, useLogins } from '@/hooks/useLogins';
 import type { DocumentType } from '@/interfaces';
 import { type AttentionItem, attentionItems, EXPIRY_WINDOW_DAYS } from '@/utils/attention';
+import { categoriesWithBenefits } from '@/utils/benefits';
 import { expiryStatus } from '@/utils/dates';
 
 function greeting(date = new Date()): string {
@@ -45,6 +48,7 @@ export default function HomeScreen() {
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
   const { data: accounts = [] } = useAccounts();
+  const { data: benefits = [] } = useBenefits();
   const { data: logins = [] } = useLogins();
   const { data: loginHealth = {} } = useLoginHealth();
   const [title] = useState(() => greeting());
@@ -83,6 +87,11 @@ export default function HomeScreen() {
         };
       }).filter((entry) => entry.count > 0),
     [documents, now],
+  );
+
+  const benefitCategories = useMemo(
+    () => categoriesWithBenefits(cards, benefits),
+    [cards, benefits],
   );
 
   const openCard = (id: string) => router.navigate({ pathname: '/cards', params: { focus: id } });
@@ -160,6 +169,19 @@ export default function HomeScreen() {
             <Animated.View entering={enter(3)}>
               <HomeSection title="Your cards" onSeeAll={() => router.navigate('/cards')}>
                 <CardsRow cards={homeCards} onOpen={(card) => openCard(card.id)} />
+              </HomeSection>
+            </Animated.View>
+          )}
+
+          {benefitCategories.length > 0 && (
+            <Animated.View entering={enter(4)}>
+              <HomeSection title="Which card?" onSeeAll={() => router.push('/best-card')}>
+                <BenefitChips
+                  categories={benefitCategories}
+                  onOpen={(category) =>
+                    router.push({ pathname: '/best-card', params: { category } })
+                  }
+                />
               </HomeSection>
             </Animated.View>
           )}

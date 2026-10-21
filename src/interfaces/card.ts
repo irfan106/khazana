@@ -23,6 +23,10 @@ export interface CardSummary extends Timestamps {
   hasPin: boolean;
   /** Linked bank account (debit cards). */
   accountId: string | null;
+  /** Month the card year renews, 1–12. */
+  renewalMonth: number | null;
+  /** Own block-card number; null uses the bank's listed one. */
+  helpline: string | null;
   currency: CurrencyCode;
   creditLimit: MinorUnits | null;
   outstanding: MinorUnits | null;
@@ -52,6 +56,8 @@ export interface NewCardInput {
   cvv?: string | null;
   pin?: string | null;
   accountId?: string | null;
+  renewalMonth?: number | null;
+  helpline?: string | null;
   expMonth: number;
   expYear: number;
   currency?: CurrencyCode;

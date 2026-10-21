@@ -1,6 +1,6 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ChevronRight, CreditCard, Plus, Search, Snowflake } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -116,6 +116,22 @@ export default function CardsScreen() {
     });
   };
 
+  // Screens opened from the sheet (benefits, targets, lost card) can't sit above its
+  // modal, so the sheet steps aside and comes back when they close.
+  const reopenDetail = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!reopenDetail.current) return;
+      reopenDetail.current = false;
+      setDetailOpen(true);
+    }, []),
+  );
+  const fromDetail = (go: () => void) => {
+    reopenDetail.current = true;
+    setDetailOpen(false);
+    go();
+  };
+
   const openDetails = () => {
     setRevealed(null);
     setDetailSession((session) => session + 1);
@@ -206,6 +222,25 @@ export default function CardsScreen() {
           setDetailOpen(false);
           router.push({ pathname: '/cards/[id]/edit', params: { id: card.id } });
         }}
+        onBenefit={(cardId, benefitId) =>
+          fromDetail(() =>
+            router.push({
+              pathname: '/cards/[id]/benefit',
+              params: benefitId ? { id: cardId, benefitId } : { id: cardId },
+            }),
+          )
+        }
+        onMilestone={(cardId, milestoneId) =>
+          fromDetail(() =>
+            router.push({
+              pathname: '/cards/[id]/milestone',
+              params: milestoneId ? { id: cardId, milestoneId } : { id: cardId },
+            }),
+          )
+        }
+        onLost={(cardId) =>
+          fromDetail(() => router.push({ pathname: '/cards/[id]/lost', params: { id: cardId } }))
+        }
         onOpenAccount={(accountId) => {
           setDetailOpen(false);
           router.push({ pathname: '/accounts/[id]', params: { id: accountId } });

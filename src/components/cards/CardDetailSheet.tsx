@@ -6,6 +6,7 @@ import {
   Landmark,
   Pencil,
   Share2,
+  ShieldAlert,
   Snowflake,
   Trash2,
 } from 'lucide-react-native';
@@ -26,6 +27,7 @@ import {
   useToast,
 } from '@/design-system';
 import { useAccount } from '@/hooks/useAccounts';
+import { useBenefits, useMilestones } from '@/hooks/useBenefits';
 import { useCardMutations, useCardPin, useCardSecret } from '@/hooks/useCards';
 import { useSecureCopy } from '@/hooks/useSecureCopy';
 import type { CardSecret, CardSummary } from '@/interfaces';
@@ -33,6 +35,7 @@ import { formatCardNumber, maskCardNumber, NETWORK_LABELS } from '@/utils/cardNe
 import { formatExpiry } from '@/utils/expiry';
 import { formatMoney } from '@/utils/money';
 
+import { BenefitsList, MilestonesList } from './CardExtras';
 import { CardFace } from './CardFace';
 import { themeOf, toFaceData } from './CardStack';
 
@@ -42,6 +45,11 @@ interface CardDetailSheetProps {
   onClose: () => void;
   onEdit: (card: CardSummary) => void;
   onOpenAccount: (accountId: string) => void;
+  /** Add (no id) or edit a perk. */
+  onBenefit: (cardId: string, benefitId?: string) => void;
+  /** Add (no id) or edit a spend target. */
+  onMilestone: (cardId: string, milestoneId?: string) => void;
+  onLost: (cardId: string) => void;
 }
 
 const REVEAL_SECONDS = 20;
@@ -65,12 +73,17 @@ export function CardDetailSheet({
   onClose,
   onEdit,
   onOpenAccount,
+  onBenefit,
+  onMilestone,
+  onLost,
 }: CardDetailSheetProps) {
   const { colors, haptics } = useTheme();
   const toast = useToast();
   const getSecret = useCardSecret();
   const getPin = useCardPin();
   const account = useAccount(card?.accountId ?? undefined);
+  const { data: allBenefits = [] } = useBenefits();
+  const { data: allMilestones = [] } = useMilestones();
   const secureCopy = useSecureCopy();
   const { update, remove } = useCardMutations();
 
@@ -343,6 +356,33 @@ export function CardDetailSheet({
           </Pressable>
         )}
 
+        <Text variant="label" style={styles.sectionTitle}>
+          Benefits
+        </Text>
+        <Panel>
+          <BenefitsList
+            benefits={allBenefits.filter((benefit) => benefit.cardId === card.id)}
+            onAdd={() => onBenefit(card.id)}
+            onOpen={(benefit) => onBenefit(card.id, benefit.id)}
+          />
+        </Panel>
+
+        {card.kind === 'credit' && (
+          <>
+            <Text variant="label" style={styles.sectionTitle}>
+              Spend targets
+            </Text>
+            <Panel>
+              <MilestonesList
+                milestones={allMilestones.filter((milestone) => milestone.cardId === card.id)}
+                renewalMonth={card.renewalMonth}
+                onAdd={() => onMilestone(card.id)}
+                onOpen={(milestone) => onMilestone(card.id, milestone.id)}
+              />
+            </Panel>
+          </>
+        )}
+
         <Panel>
           <View style={styles.spaceBetween}>
             <View style={styles.inline}>
@@ -359,6 +399,14 @@ export function CardDetailSheet({
             A visual label only — freeze the card in your bank&apos;s app too.
           </Text>
         </Panel>
+
+        <Button
+          label="Lost or stolen?"
+          icon={ShieldAlert}
+          variant="glass"
+          fullWidth
+          onPress={() => onLost(card.id)}
+        />
 
         {/* Share */}
         {sharing ? (

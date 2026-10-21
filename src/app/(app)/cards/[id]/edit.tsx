@@ -42,6 +42,8 @@ export default function EditCardScreen() {
         pin: '',
         removePin: false,
         accountId: card.accountId ?? '',
+        renewalMonth: card.renewalMonth ? String(card.renewalMonth) : '',
+        helpline: card.helpline ?? '',
         issuer: card.issuer,
         nickname: card.nickname === card.issuer ? '' : card.nickname,
         kind: card.kind,

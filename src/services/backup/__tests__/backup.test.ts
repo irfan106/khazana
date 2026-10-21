@@ -11,6 +11,10 @@ import {
 } from '@/services/backup/format';
 import type { KdfParams } from '@/services/crypto';
 import { createAccountRepository } from '@/services/repositories/accountRepository';
+import {
+  createBenefitRepository,
+  createMilestoneRepository,
+} from '@/services/repositories/benefitRepository';
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
 import { createLoginRepository } from '@/services/repositories/loginRepository';
@@ -297,6 +301,37 @@ describe('backup bundle v3', () => {
       password: 'Correct-Horse-9-Battery',
       notes: 'codes',
     });
+    source.close();
+    target.close();
+  });
+});
+
+describe('backup bundle v4', () => {
+  it('round-trips perks and spend targets, dropping ones for missing cards', async () => {
+    const source = createTestDatabase();
+    const target = createTestDatabase();
+    const saved = createCardRepository(source.db).create({ ...card, renewalMonth: 4 });
+    createBenefitRepository(source.db).create({
+      cardId: saved.id,
+      category: 'travel',
+      rewardRate: 3,
+      description: '3x miles',
+    });
+    createMilestoneRepository(source.db).create({ cardId: saved.id, title: 'Fee', target: 100 });
+    const bundle = parseBundle(
+      JSON.parse(JSON.stringify(await collectBundle(source.db, memoryIO()))),
+    );
+    bundle!.benefits.push({ ...bundle!.benefits[0]!, id: 'orphan', cardId: 'gone' });
+
+    applyBundle(target.db, bundle!, 'merge', memoryIO());
+    expect(createCardRepository(target.db).get(saved.id)?.renewalMonth).toBe(4);
+    expect(
+      createBenefitRepository(target.db)
+        .list()
+        .map((b) => b.id),
+    ).not.toContain('orphan');
+    expect(createBenefitRepository(target.db).list()).toHaveLength(1);
+    expect(createMilestoneRepository(target.db).list()).toHaveLength(1);
     source.close();
     target.close();
   });

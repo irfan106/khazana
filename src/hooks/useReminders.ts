@@ -19,6 +19,7 @@ import {
 import { useSessionStore } from '@/stores/sessionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
+import { useMilestones } from './useBenefits';
 import { useCards } from './useCards';
 import { useDocuments } from './useDocuments';
 
@@ -78,24 +79,25 @@ export function useNotificationPermission() {
 
 /**
  * Keeps OS notifications in step with the vault: runs after unlock and whenever
- * cards, documents or reminder settings change. Mount once inside the app group.
+ * cards, documents, spend targets or reminder settings change. Mount once inside the app group.
  */
 export function useReminderSync(): void {
   const queryClient = useQueryClient();
   const { data: cards } = useCards();
   const { data: documents } = useDocuments();
+  const { data: milestones } = useMilestones();
   const preferences = useReminderPreferences();
   const key = useMemo(() => JSON.stringify(preferences), [preferences]);
 
   useEffect(() => {
-    if (!cards || !documents) return;
+    if (!cards || !documents || !milestones) return;
     const { preferences: current, enabled } = currentPreferences();
     syncReminders(current, enabled)
       .then(() => queryClient.invalidateQueries({ queryKey: reminderKeys.all }))
       .catch(() => {
         // Scheduling is best effort; the next change or unlock retries.
       });
-  }, [cards, documents, key, queryClient]);
+  }, [cards, documents, milestones, key, queryClient]);
 }
 
 function openTarget(target: ReminderTarget) {

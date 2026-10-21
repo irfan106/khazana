@@ -11,7 +11,9 @@ jest.mock('../../repositories', () => ({
   repositories: () => ({
     logins: { create: jest.fn() },
     accounts: { create: jest.fn(() => ({ id: `acc${Math.random()}` })) },
-    cards: { create: jest.fn() },
+    cards: { create: jest.fn((input: { kind: string }) => ({ id: 'card', ...input })) },
+    benefits: { create: jest.fn() },
+    milestones: { create: jest.fn() },
     documents: { create: jest.fn((input: { title: string }) => ({ id: 'doc', ...input })) },
   }),
 }));

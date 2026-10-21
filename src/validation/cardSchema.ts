@@ -54,6 +54,14 @@ export const cardFormSchema = z
     removePin: z.boolean(),
     /** Linked bank account id, or '' for none (debit cards). */
     accountId: z.string(),
+    /** '' or '1'–'12'. */
+    renewalMonth: z.string().refine((value) => value === '' || (+value >= 1 && +value <= 12)),
+    helpline: z
+      .string()
+      .trim()
+      .refine((value) => value === '' || /^\+?[\d\s-]{3,20}$/.test(value), {
+        message: 'Digits only, e.g. 1800 123 4567.',
+      }),
     issuer: z.string().trim().min(1, 'Which bank issued this card?').max(40),
     nickname: z.string().trim().max(30, 'Keep it under 30 characters.'),
     kind: z.enum(KINDS),
@@ -102,6 +110,8 @@ export const emptyCardForm = (themeId: string, kind: CardKind = 'credit'): CardF
   pin: '',
   removePin: false,
   accountId: '',
+  renewalMonth: '',
+  helpline: '',
   issuer: '',
   nickname: '',
   kind,
@@ -131,6 +141,8 @@ export function toNewCardInput(values: CardFormValues): NewCardInput {
     // Typed PIN replaces, "remove" clears, empty keeps.
     pin: values.pin ? values.pin : values.removePin ? null : undefined,
     accountId: values.kind === 'debit' && values.accountId ? values.accountId : null,
+    renewalMonth: values.renewalMonth ? Number(values.renewalMonth) : null,
+    helpline: values.helpline.trim() || null,
     expMonth: expiry.month,
     expYear: expiry.year,
     creditLimit: values.creditLimit ? parseMoneyInput(values.creditLimit) : null,
