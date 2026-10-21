@@ -9,6 +9,7 @@ import type { Tilt } from '@/hooks/useTilt';
 import type { CardKind, CardNetwork } from '@/interfaces';
 import { formatCardNumber, maskCardNumber } from '@/utils/cardNetwork';
 
+import { CardArt } from './CardArt';
 import { NetworkLogo } from './NetworkLogo';
 
 export const CARD_ASPECT_RATIO = 1.586; // ISO/IEC 7810 ID-1
@@ -75,6 +76,7 @@ export const CardFace = memo(function CardFace({ data, theme, width, tilt, style
         end={{ x: 0.6, y: 0.7 }}
         style={StyleSheet.absoluteFill}
       />
+      <CardArt art={theme.art} />
       {tilt && <Shine tilt={tilt} width={width} height={height} intensity={theme.shine} />}
 
       <View style={styles.row}>
@@ -108,7 +110,7 @@ export const CardFace = memo(function CardFace({ data, theme, width, tilt, style
       )}
 
       <View style={[styles.row, { marginTop: 16 * scale }]}>
-        <Chip scale={scale} />
+        <Chip scale={scale} light={isDarkColor(fg)} />
         <Nfc size={22 * scale} color={fg} strokeWidth={1.6} style={styles.contactless} />
       </View>
 
@@ -149,12 +151,29 @@ export const CardFace = memo(function CardFace({ data, theme, width, tilt, style
   );
 });
 
-function Chip({ scale }: { scale: number }) {
+/** True for dark text colours, i.e. a light card. */
+function isDarkColor(hex: string): boolean {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!match) return false;
+  const value = parseInt(match[1]!, 16);
+  const luminance = 0.299 * (value >> 16) + 0.587 * ((value >> 8) & 255) + 0.114 * (value & 255);
+  return luminance < 110;
+}
+
+function Chip({ scale, light }: { scale: number; light: boolean }) {
+  // A frosted chip vanishes on white cards, so light cards get a gold one.
+  const line = light ? CHIP_LINE_GOLD : CHIP_LINE;
   return (
-    <View style={[styles.chip, { width: 42 * scale, height: 32 * scale, borderRadius: 7 * scale }]}>
-      <View style={[styles.chipLine, { top: '33%' }]} />
-      <View style={[styles.chipLine, { top: '66%' }]} />
-      <View style={styles.chipCenter} />
+    <View
+      style={[
+        styles.chip,
+        { width: 42 * scale, height: 32 * scale, borderRadius: 7 * scale, borderColor: line },
+        light && { backgroundColor: CHIP_GOLD },
+      ]}
+    >
+      <View style={[styles.chipLine, { top: '33%', backgroundColor: line }]} />
+      <View style={[styles.chipLine, { top: '66%', backgroundColor: line }]} />
+      <View style={[styles.chipCenter, { borderColor: line }]} />
     </View>
   );
 }
@@ -214,6 +233,8 @@ function FrozenOverlay({ scale }: { scale: number }) {
 }
 
 const CHIP_LINE = 'rgba(255,255,255,0.55)';
+const CHIP_GOLD = '#D8BE7E';
+const CHIP_LINE_GOLD = 'rgba(110,84,30,0.55)';
 
 const styles = StyleSheet.create({
   card: { overflow: 'hidden' },

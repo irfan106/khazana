@@ -80,6 +80,7 @@ function RootNavigator() {
       <Stack.Protected guard={IS_DEV_VARIANT}>
         <Stack.Screen name="dev/playground" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="dev/diagnostics" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="dev/card-looks" options={{ animation: 'slide_from_right' }} />
       </Stack.Protected>
     </Stack>
   );

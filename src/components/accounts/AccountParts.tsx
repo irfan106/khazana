@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { themeOf } from '@/components/cards';
 import { themeForBank } from '@/constants/banks';
+import { bankDesignFor } from '@/constants/cardDesigns';
 import {
   DEFAULT_CARD_THEME,
   Divider,
@@ -17,7 +18,8 @@ import { ACCOUNT_TYPE_LABELS, maskAccountNumber } from '@/utils/bankAccount';
 
 /** Round badge in the bank's colours with its initials. */
 export function BankAvatar({ bank, size = 40 }: { bank: string; size?: number }) {
-  const theme = themeOf({ themeId: themeForBank(bank) ?? DEFAULT_CARD_THEME });
+  const theme =
+    bankDesignFor(bank) ?? themeOf({ themeId: themeForBank(bank) ?? DEFAULT_CARD_THEME });
   const initials = bank
     .replace(/\b(bank|of|the|india|ltd)\b/gi, '')
     .split(/\s+/)

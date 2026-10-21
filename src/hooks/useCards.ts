@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+
+import { detectCardDesign } from '@/constants/cardDesigns';
 
 import type { CardSecret, CardSummary, CardUpdate, NewCardInput } from '@/interfaces';
 import { confirmEveryTime, confirmWithBiometrics, getBiometricCapability } from '@/services/auth';
@@ -72,6 +74,42 @@ export function useCardSecret() {
     },
     [revealRequiresAuth],
   );
+}
+
+/**
+ * Cards whose look could match the real card better: a recognised product look, or
+ * the bank's colours for cards still on a plain built-in theme. `apply` updates them.
+ */
+export function useCardLookMatches() {
+  const { data: cards = [] } = useCards();
+  const queryClient = useQueryClient();
+
+  const matches = useMemo(
+    () =>
+      cards.flatMap((card) => {
+        const look = detectCardDesign({
+          issuer: card.issuer,
+          nickname: card.nickname,
+          kind: card.kind,
+        });
+        if (!look || look.id === card.themeId) return [];
+        // Bank colours shouldn't replace another designed look the user chose.
+        if (look.layer !== 'product' && card.themeId.includes('-')) return [];
+        return [{ cardId: card.id, themeId: look.id }];
+      }),
+    [cards],
+  );
+
+  const apply = useMutation({
+    mutationFn: async () => {
+      const repo = repositories().cards;
+      for (const match of matches) repo.update(match.cardId, { themeId: match.themeId });
+      return matches.length;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: cardKeys.all }),
+  });
+
+  return { count: matches.length, apply };
 }
 
 /** ATM / card PIN (null when not verified). Asks for biometrics every time, whatever the settings say. */

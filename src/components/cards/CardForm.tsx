@@ -6,7 +6,16 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { suggestBanks, themeForBank } from '@/constants/banks';
+import { suggestBanks } from '@/constants/banks';
+import type { CatalogCard } from '@/constants/cardCatalog';
+import {
+  bankDesignFor,
+  catalogCardsFor,
+  debitDesignFor,
+  designForCatalogCard,
+  detectCardDesign,
+  suggestedLookId,
+} from '@/constants/cardDesigns';
 import { helplinesFor } from '@/constants/helplines';
 import {
   Button,
@@ -47,6 +56,8 @@ interface CardFormProps {
   hasSavedPin?: boolean;
   /** Opens the add-account screen on top of the form. */
   onAddAccount?: () => void;
+  /** New cards follow the detected look until one is picked; edits keep theirs. */
+  followLook?: boolean;
 }
 
 const KINDS: { value: CardKind; label: string }[] = [
@@ -76,6 +87,7 @@ export function CardForm({
   onSubmit,
   hasSavedPin = false,
   onAddAccount,
+  followLook = true,
 }: CardFormProps) {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -83,8 +95,9 @@ export function CardForm({
   const { data: accounts = [] } = useAccounts();
   const [cvvFocused, setCvvFocused] = useState(false);
   const [networkOverridden, setNetworkOverridden] = useState(initialValues.network !== 'other');
-  const [themeTouched, setThemeTouched] = useState(false);
+  const [themeTouched, setThemeTouched] = useState(!followLook);
   const [bankFocused, setBankFocused] = useState(false);
+  const [nameFocused, setNameFocused] = useState(false);
 
   const {
     control,
@@ -103,6 +116,43 @@ export function CardForm({
   const digits = onlyDigits(values.number ?? '');
   const cardWidth = Math.min(width - SCREEN_GUTTER * 2, 380);
   const bankSuggestions = bankFocused ? suggestBanks(values.issuer ?? '') : [];
+  const cardSuggestions = nameFocused
+    ? suggestCards(values.issuer ?? '', values.nickname ?? '')
+    : [];
+  const matched = detectCardDesign({
+    issuer: values.issuer ?? '',
+    nickname: values.nickname,
+    kind: values.kind,
+  });
+  const lookSuggestions = [
+    matched,
+    values.kind === 'debit' ? debitDesignFor(values.issuer ?? '') : undefined,
+    bankDesignFor(values.issuer ?? ''),
+  ].filter(
+    (look, index, all): look is NonNullable<typeof look> =>
+      look != null && all.findIndex((other) => other?.id === look.id) === index,
+  );
+
+  // Until the user picks a look, follow what the card looks like.
+  const followCard = (next: { issuer?: string; nickname?: string; kind?: string }) => {
+    if (themeTouched) return;
+    const look = suggestedLookId({
+      issuer: next.issuer ?? values.issuer ?? '',
+      nickname: next.nickname ?? values.nickname ?? '',
+      kind: next.kind ?? values.kind,
+    });
+    if (look) setValue('themeId', look);
+  };
+
+  const pickCard = (card: CatalogCard) => {
+    setValue('nickname', card.name, { shouldValidate: true });
+    if (!values.issuer?.trim()) setValue('issuer', card.bank, { shouldValidate: true });
+    setNameFocused(false);
+    if (!themeTouched) {
+      const look = designForCatalogCard(card.id) ?? bankDesignFor(card.bank);
+      if (look && values.kind !== 'debit') setValue('themeId', look.id);
+    }
+  };
 
   const submit = handleSubmit(
     async (data) => {
@@ -261,8 +311,7 @@ export function CardForm({
               }}
               onChangeText={(text) => {
                 field.onChange(text);
-                const suggested = themeForBank(text);
-                if (suggested && !themeTouched) setValue('themeId', suggested);
+                followCard({ issuer: text });
               }}
               autoCapitalize="words"
               error={fieldState.error?.message}
@@ -277,7 +326,7 @@ export function CardForm({
                 label={bank.name}
                 onPress={() => {
                   setValue('issuer', bank.name, { shouldValidate: true });
-                  if (!themeTouched) setValue('themeId', bank.theme);
+                  followCard({ issuer: bank.name });
                   setBankFocused(false);
                 }}
               />
@@ -289,16 +338,35 @@ export function CardForm({
           name="nickname"
           render={({ field, fieldState }) => (
             <TextField
-              label="Nickname (optional)"
-              helper="Shown on the card, e.g. “Regalia” or “Travel card”."
+              label="Card name (optional)"
+              helper="Pick from the list or type your own — e.g. Millennia, Flipkart."
               value={field.value}
-              onBlur={field.onBlur}
-              onChangeText={field.onChange}
+              onFocus={() => setNameFocused(true)}
+              onBlur={() => {
+                // Delay so a suggestion tap lands before the list disappears.
+                setTimeout(() => setNameFocused(false), 150);
+                field.onBlur();
+              }}
+              onChangeText={(text) => {
+                field.onChange(text);
+                followCard({ nickname: text });
+              }}
               autoCapitalize="words"
               error={fieldState.error?.message}
             />
           )}
         />
+        {cardSuggestions.length > 0 && (
+          <Animated.View entering={fadeIn()} style={styles.chips}>
+            {cardSuggestions.map((card) => (
+              <Chip
+                key={card.id}
+                label={values.issuer?.trim() ? card.name : `${card.name} · ${card.bank}`}
+                onPress={() => pickCard(card)}
+              />
+            ))}
+          </Animated.View>
+        )}
         <Controller
           control={control}
           name="kind"
@@ -309,7 +377,10 @@ export function CardForm({
                   key={kind.value}
                   label={kind.label}
                   selected={field.value === kind.value}
-                  onPress={() => field.onChange(kind.value)}
+                  onPress={() => {
+                    field.onChange(kind.value);
+                    followCard({ kind: kind.value });
+                  }}
                 />
               ))}
             </View>
@@ -465,6 +536,7 @@ export function CardForm({
           name="themeId"
           render={({ field }) => (
             <ThemePicker
+              suggestions={lookSuggestions}
               value={field.value}
               onChange={(id) => {
                 setThemeTouched(true);
@@ -494,6 +566,28 @@ export function CardForm({
       <Button label={submitLabel} fullWidth loading={isSubmitting} onPress={submit} />
     </KeyboardAwareScrollView>
   );
+}
+
+const SUGGESTION_LIMIT = 8;
+
+/**
+ * Cards to offer for the name typed so far: the bank's cards (all banks when none
+ * is chosen), names starting with the text first, designed cards before others.
+ */
+function suggestCards(issuer: string, query: string): CatalogCard[] {
+  const needle = query.trim().toLowerCase();
+  const scored = catalogCardsFor(issuer).flatMap((card) => {
+    const name = card.name.toLowerCase();
+    if (needle && !name.includes(needle)) return [];
+    if (needle && name === needle) return [];
+    const score =
+      (needle && name.startsWith(needle) ? 2 : 0) + (designForCatalogCard(card.id) ? 1 : 0);
+    return [{ card, score }];
+  });
+  return scored
+    .sort((a, b) => b.score - a.score || a.card.name.localeCompare(b.card.name))
+    .slice(0, SUGGESTION_LIMIT)
+    .map(({ card }) => card);
 }
 
 function Section({

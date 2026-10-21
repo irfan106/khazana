@@ -12,18 +12,77 @@ export type CardThemeId =
   | 'sand'
   | 'rosegold'
   | 'obsidian'
+  | 'ivory'
   | 'glass';
 
+/** Motifs drawn over the gradient so a design reads like the printed card. */
+export type CardArtKind =
+  | 'diagonal'
+  | 'waves'
+  | 'rings'
+  | 'arc'
+  | 'grid'
+  | 'dots'
+  | 'ribbon'
+  | 'silk'
+  | 'chevrons'
+  | 'chevron'
+  | 'panel'
+  | 'facets'
+  | 'globe'
+  | 'flowlines'
+  | 'letter'
+  | 'mandala'
+  | 'swirl'
+  | 'orb'
+  | 'spiro'
+  | 'planet'
+  | 'sunburst'
+  | 'gem'
+  | 'hills'
+  | 'floor'
+  | 'feather'
+  | 'dial'
+  | 'gauge'
+  | 'infinity'
+  | 'smoke'
+  | 'aurora'
+  | 'split'
+  | 'tunnel'
+  | 'medallion'
+  | 'frame'
+  | 'brushed'
+  | 'bubbles'
+  | 'crossbeams'
+  | 'pixelArrow'
+  | 'road'
+  | 'doodles'
+  | 'stripes'
+  | 'clouds';
+
+export interface CardArtSpec {
+  kind: CardArtKind;
+  colors: string[];
+  /** Which side the motif sits on (default right). */
+  side?: 'left' | 'right';
+  /** For `letter`: the character to draw. */
+  letter?: string;
+  opacity?: number;
+}
+
 export interface CardTheme {
-  id: CardThemeId;
+  /** A built-in `CardThemeId`, or a card-design id from the design catalog. */
+  id: string;
   name: string;
   colors: readonly [string, string, ...string[]];
   foreground: string;
   shine: number;
   edge?: string;
+  /** Layers of artwork over the gradient, first drawn first. */
+  art?: readonly CardArtSpec[];
 }
 
-export const cardThemes: Record<CardThemeId, CardTheme> = {
+export const cardThemes: Record<CardThemeId, CardTheme & { id: CardThemeId }> = {
   frost: {
     id: 'frost',
     name: 'Frost',
@@ -80,6 +139,14 @@ export const cardThemes: Record<CardThemeId, CardTheme> = {
     foreground: '#D9DCE2',
     shine: 0.3,
   },
+  ivory: {
+    id: 'ivory',
+    name: 'Ivory',
+    colors: ['#F7F6F2', '#EFEDE6', '#E4E1D8'],
+    foreground: '#1C1C1E',
+    shine: 0.35,
+    edge: 'rgba(0,0,0,0.08)',
+  },
   glass: {
     id: 'glass',
     name: 'Glass',
@@ -90,5 +157,6 @@ export const cardThemes: Record<CardThemeId, CardTheme> = {
   },
 };
 
+/** The ten plain looks offered when a card isn't recognised. */
 export const cardThemeList = Object.values(cardThemes);
 export const DEFAULT_CARD_THEME: CardThemeId = 'frost';

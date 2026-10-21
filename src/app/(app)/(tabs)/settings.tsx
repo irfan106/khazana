@@ -18,6 +18,7 @@ import {
   Timer,
   Trash2,
   Vibrate,
+  Wand2,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -49,6 +50,7 @@ import {
   useTheme,
   useToast,
 } from '@/design-system';
+import { useCardLookMatches } from '@/hooks/useCards';
 import { useNotificationPermission } from '@/hooks/useReminders';
 import { useVault } from '@/hooks/useVault';
 import type { BiometricCapability } from '@/services/auth';
@@ -95,6 +97,7 @@ function backupHint(iso: string | null): string {
 export default function SettingsScreen() {
   const { colors } = useTheme();
   const toast = useToast();
+  const lookMatches = useCardLookMatches();
   const vault = useVault();
   const settings = useSettingsStore();
   const notificationPermission = useNotificationPermission();
@@ -267,6 +270,29 @@ export default function SettingsScreen() {
           onPress={() => setPicker('cardLook')}
         />
         <SettingsDivider />
+        <SettingsRow
+          icon={Wand2}
+          label="Match card looks"
+          hint={
+            lookMatches.count > 0
+              ? 'Dress cards like the real ones — by bank and card name.'
+              : 'Every card already has its matching look.'
+          }
+          value={lookMatches.count > 0 ? `${lookMatches.count} to update` : undefined}
+          onPress={
+            lookMatches.count > 0
+              ? () =>
+                  lookMatches.apply.mutate(undefined, {
+                    onSuccess: (updated) =>
+                      toast.show({
+                        message: `Updated ${updated} card${updated === 1 ? '' : 's'}`,
+                        tone: 'success',
+                      }),
+                  })
+              : undefined
+          }
+        />
+        <SettingsDivider />
         <SettingsRow icon={Vibrate} label="Haptics">
           <Switch
             value={settings.hapticsEnabled}
@@ -324,6 +350,12 @@ export default function SettingsScreen() {
             icon={Activity}
             label="Diagnostics"
             onPress={() => router.push('/dev/diagnostics')}
+          />
+          <SettingsDivider />
+          <SettingsRow
+            icon={CreditCard}
+            label="Card looks"
+            onPress={() => router.push('/dev/card-looks')}
           />
         </SettingsSection>
       )}

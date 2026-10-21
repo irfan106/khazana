@@ -19,6 +19,7 @@ describe('parseCard', () => {
       expiry: '09/32',
       holderName: 'A KUMAR SHARMA',
       issuer: 'HDFC Bank',
+      product: { designId: 'hdfc-regalia-gold', name: 'Regalia' },
     });
   });
 
@@ -63,6 +64,8 @@ describe('parseCard', () => {
     );
     expect(parsed.holderName).toBeNull();
     expect(parsed.issuer).toBe('ICICI Bank');
+    // ICICI has no product called Platinum, so no product look.
+    expect(parsed.product).toBeNull();
   });
 
   it('recognises SBI and returns nothing useful for blank scans', () => {
@@ -73,6 +76,7 @@ describe('parseCard', () => {
       expiry: null,
       holderName: null,
       issuer: null,
+      product: null,
     });
   });
 });

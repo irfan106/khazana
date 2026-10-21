@@ -561,7 +561,7 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 - [x] B — Debit cards + PINs: "What are you adding?" step; card PIN (debit: ATM PIN) and linked bank account; bank accounts (number, IFSC, branch, UPI, customer / net-banking ID, MPIN, UPI PIN) with list, detail, edit, Home section, search; PINs need biometrics on every reveal/copy (`confirmEveryTime`), never in lists or search; backup format v2 (reads v1)
 - [x] C — Password manager: logins (site, address, username, password, category, hidden notes) with list + filters, detail, edit, Home section, add-sheet option, scoped search; generator (CSPRNG, no look-alikes, length 12–32, numbers/symbols); strength meter; weak / reused / over-a-year flags computed in the repository; biometrics on every reveal, copy and edit; backup format v3
 - [x] D — Card extras: benefits per card (category, merchant, value-back %) with a "Which card?" ranking screen and Home chips; spend targets with progress, purchase logging, new-year reset and a reminder 30 days before the renewal month; lost-card kit (bank helplines checked Oct 2026 for 18 issuers, own number per card, freeze, 1930 + cybercrime.gov.in, replacement); backup format v4
-- [ ] E — Your card's photo as its design
+- [x] E — Real card looks: 303-card catalog from credit_cards_india (MIT) for a searchable "Card name" field (free text allowed); 59 product looks + 16 debit looks recreated from the issuers' card images, 25 bank-colour looks, 10 plain defaults; detection by bank + card name + scan text; Settings → Match card looks; dev gallery (Settings → Developer → Card looks).
 - [ ] F — Document bundles, masked sharing, renewal checklists
 - [ ] H — Duplicate / stale alerts
 - [ ] G — Family profiles

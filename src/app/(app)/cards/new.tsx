@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { CardForm, CardKindPicker } from '@/components/cards';
-import { themeForBank } from '@/constants/banks';
+import { suggestedLookId } from '@/constants/cardDesigns';
 import {
   DEFAULT_CARD_THEME,
   IconButton,
@@ -49,7 +49,11 @@ export default function NewCardScreen() {
         expiry: scan.expiry ?? '',
         holderName: scan.holderName ?? '',
         issuer: scan.issuer ?? '',
-        themeId: (scan.issuer && themeForBank(scan.issuer)) || defaultTheme,
+        nickname: scan.product?.name ?? '',
+        themeId:
+          scan.product?.designId ??
+          (scan.issuer && suggestedLookId({ issuer: scan.issuer, kind: params.kind })) ??
+          defaultTheme,
       },
     };
   });

@@ -15,7 +15,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { cardDesignById } from '@/constants/cardDesigns';
 import {
+  type CardTheme,
   cardThemes,
   type CardThemeId,
   DEFAULT_CARD_THEME,
@@ -199,8 +201,13 @@ export function toFaceData(card: CardSummary): CardFaceData {
   };
 }
 
-export function themeOf(card: Pick<CardSummary, 'themeId'>) {
-  return cardThemes[card.themeId as CardThemeId] ?? cardThemes[DEFAULT_CARD_THEME];
+/** Built-in theme, else a design from the card-design catalog, else the default. */
+export function themeOf(card: Pick<CardSummary, 'themeId'>): CardTheme {
+  return (
+    cardThemes[card.themeId as CardThemeId] ??
+    cardDesignById(card.themeId) ??
+    cardThemes[DEFAULT_CARD_THEME]
+  );
 }
 
 export function CardStack({

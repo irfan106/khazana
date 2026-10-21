@@ -1,4 +1,5 @@
 import { BANKS } from '@/constants/banks';
+import { designForCatalogCard, findCatalogCard } from '@/constants/cardDesigns';
 import type { CardNetwork } from '@/interfaces';
 
 import { detectNetwork, isValidLengthFor } from './cardNetwork';
@@ -16,6 +17,8 @@ export interface ParsedCard {
   expiry: string | null;
   holderName: string | null;
   issuer: string | null;
+  /** A recognised card (printed name like "Millennia"): its name and look, if we have one. */
+  product: { name: string; designId: string | null } | null;
 }
 
 /** Letters OCR commonly reads in place of digits on embossed / printed numbers. */
@@ -243,12 +246,15 @@ function findIssuer(lines: string[]): string | null {
 export function parseCard(lines: string[], now = new Date()): ParsedCard {
   const cleaned = lines.map((line) => line.trim()).filter(Boolean);
   const found = findNumber(cleaned);
+  const issuer = findIssuer(cleaned);
+  const card = issuer ? findCatalogCard(issuer, cleaned.join(' ')) : null;
   return {
     number: found?.number ?? null,
     network: found ? detectNetwork(found.number) : null,
     expiry: findExpiry(cleaned, now),
     holderName: findHolderName(cleaned, found?.lineIndex ?? -1),
-    issuer: findIssuer(cleaned),
+    issuer,
+    product: card ? { name: card.name, designId: designForCatalogCard(card.id)?.id ?? null } : null,
   };
 }
 
