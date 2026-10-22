@@ -16,6 +16,8 @@ export const documents = sqliteTable(
     /** Type-specific fields as JSON. */
     fields: text('fields').notNull().default('{}'),
     isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
+    /** Whose this is (profiles.id); 'me' unless set. */
+    profileId: text('profile_id').notNull().default('me'),
     sortOrder: real('sort_order').notNull(),
     notes: text('notes'),
     createdAt: text('created_at').notNull(),

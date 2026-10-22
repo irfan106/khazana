@@ -9,6 +9,7 @@ import { EmptyState } from '@/components/common';
 import { healthWarning, LoginList } from '@/components/logins';
 import { Chip, IconButton, riseIn, Screen, SCREEN_GUTTER, Text } from '@/design-system';
 import { useLoginHealth, useLogins } from '@/hooks/useLogins';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import type { LoginCategory } from '@/interfaces';
 import { LOGIN_CATEGORY_LABELS } from '@/utils/passwords';
 import { LOGIN_CATEGORIES } from '@/validation/loginSchema';
@@ -17,7 +18,9 @@ type Filter = LoginCategory | 'all' | 'attention';
 
 export default function LoginsScreen() {
   const insets = useSafeAreaInsets();
-  const { data: logins = [], isLoading } = useLogins();
+  const { data: all = [], isLoading } = useLogins();
+  const people = useActiveProfile();
+  const logins = people.filter(all);
   const { data: health = {} } = useLoginHealth();
   const [filter, setFilter] = useState<Filter>('all');
 

@@ -8,6 +8,7 @@ import type {
   NewBankAccountInput,
 } from '../../interfaces/account';
 import { bankAccounts, cards } from '../db/schema';
+import { ME_PROFILE_ID } from '../../interfaces/profile';
 import type { AppDatabase } from '../db/types';
 import { definedOnly, newId, NotFoundError, nowIso } from './shared';
 
@@ -27,6 +28,7 @@ const summaryColumns = {
   hasMpin: sql<number>`(${bankAccounts.mpin} IS NOT NULL)`,
   hasUpiPin: sql<number>`(${bankAccounts.upiPin} IS NOT NULL)`,
   isFavorite: bankAccounts.isFavorite,
+  profileId: bankAccounts.profileId,
   sortOrder: bankAccounts.sortOrder,
   notes: bankAccounts.notes,
   createdAt: bankAccounts.createdAt,
@@ -149,6 +151,7 @@ export function createAccountRepository(db: AppDatabase) {
           mpin: normalizePin(input.mpin),
           upiPin: normalizePin(input.upiPin),
           isFavorite: input.isFavorite ?? false,
+          profileId: input.profileId ?? ME_PROFILE_ID,
           sortOrder: (top?.value ?? 0) + 1,
           notes: textOrNull(input.notes),
           createdAt: timestamp,

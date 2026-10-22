@@ -9,6 +9,7 @@ import type {
 } from '../../interfaces/login';
 import { passwordStrength } from '../../utils/passwords';
 import { logins } from '../db/schema';
+import { ME_PROFILE_ID } from '../../interfaces/profile';
 import type { AppDatabase } from '../db/types';
 import { definedOnly, newId, NotFoundError, nowIso } from './shared';
 
@@ -22,6 +23,7 @@ const summaryColumns = {
   hasNotes: sql<number>`(${logins.notes} IS NOT NULL)`,
   passwordChangedAt: logins.passwordChangedAt,
   isFavorite: logins.isFavorite,
+  profileId: logins.profileId,
   sortOrder: logins.sortOrder,
   createdAt: logins.createdAt,
   updatedAt: logins.updatedAt,
@@ -121,6 +123,7 @@ export function createLoginRepository(db: AppDatabase) {
           notes: textOrNull(input.notes),
           passwordChangedAt: timestamp,
           isFavorite: input.isFavorite ?? false,
+          profileId: input.profileId ?? ME_PROFILE_ID,
           sortOrder: (top?.value ?? 0) + 1,
           createdAt: timestamp,
           updatedAt: timestamp,

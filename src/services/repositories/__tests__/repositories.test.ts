@@ -14,6 +14,7 @@ import {
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
 import { createLoginRepository } from '@/services/repositories/loginRepository';
+import { createProfileRepository } from '@/services/repositories/profileRepository';
 import { createReminderRepository } from '@/services/repositories/reminderRepository';
 import { createTagRepository } from '@/services/repositories/tagRepository';
 import { createTidyRepository } from '@/services/repositories/tidyRepository';
@@ -468,5 +469,43 @@ describe('tidy repository', () => {
     expect([...tidy.ignored()]).toEqual(['dup-card:c1,c2']);
     tidy.reset();
     expect(tidy.ignored().size).toBe(0);
+  });
+});
+
+describe('profile repository', () => {
+  it('starts with Me, which can be renamed but not removed', () => {
+    const people = createProfileRepository(testDb.db);
+    expect(people.list().map((person) => [person.id, person.name, person.relation])).toEqual([
+      ['me', 'Me', 'self'],
+    ]);
+    expect(people.update('me', { name: ' Irfan ', relation: 'child' })).toMatchObject({
+      name: 'Irfan',
+      relation: 'self',
+    });
+    expect(() => people.remove('me')).toThrow();
+    expect(() => people.create({ name: ' ', relation: 'spouse' })).toThrow();
+  });
+
+  it('gives items an owner and hands them back to Me when a person is removed', () => {
+    const people = createProfileRepository(testDb.db);
+    const cards = createCardRepository(testDb.db);
+    const docs = createDocumentRepository(testDb.db);
+    const priya = people.create({ name: 'Priya  Nair', relation: 'spouse' });
+    expect(priya).toMatchObject({ name: 'Priya Nair', relation: 'spouse' });
+
+    const mine = cards.create(sampleCard);
+    const hers = cards.create({ ...sampleCard, profileId: priya.id });
+    const pan = docs.create({ type: 'pan', title: 'PAN' });
+    expect(mine.profileId).toBe('me');
+    expect(hers.profileId).toBe(priya.id);
+
+    people.assign('document', [pan.id], priya.id);
+    expect(docs.get(pan.id)?.profileId).toBe(priya.id);
+    expect(cards.update(mine.id, { profileId: priya.id }).profileId).toBe(priya.id);
+
+    people.remove(priya.id);
+    expect(cards.list().map((card) => card.profileId)).toEqual(['me', 'me']);
+    expect(docs.get(pan.id)?.profileId).toBe('me');
+    expect(people.list()).toHaveLength(1);
   });
 });

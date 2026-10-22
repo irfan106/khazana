@@ -24,6 +24,7 @@ export const documentFormSchema = z
     expiresOn: optionalDate,
     fields: z.record(z.string(), z.string().trim().max(80, 'Keep it under 80 characters.')),
     notes: z.string().trim().max(500),
+    profileId: z.string().min(1),
   })
   .superRefine((values, ctx) => {
     const spec = documentTypeSpec(values.type);
@@ -61,8 +62,9 @@ export const documentFormSchema = z
 
 export type DocumentFormValues = z.infer<typeof documentFormSchema>;
 
-export function emptyDocumentForm(type: DocumentType): DocumentFormValues {
+export function emptyDocumentForm(type: DocumentType, profileId = 'me'): DocumentFormValues {
   return {
+    profileId,
     type,
     title: '',
     number: '',
@@ -78,6 +80,7 @@ export function emptyDocumentForm(type: DocumentType): DocumentFormValues {
 export function documentToForm(document: DocumentRecord): DocumentFormValues {
   const spec = documentTypeSpec(document.type);
   return {
+    profileId: document.profileId,
     type: document.type,
     title: document.title === spec.label ? '' : document.title,
     number: document.number ?? '',
@@ -114,5 +117,6 @@ export function toNewDocumentInput(values: DocumentFormValues): NewDocumentInput
     expiresOn: spec.expiry === 'none' ? null : parseDisplayDate(values.expiresOn),
     fields,
     notes: values.notes.trim() || null,
+    profileId: values.profileId,
   };
 }

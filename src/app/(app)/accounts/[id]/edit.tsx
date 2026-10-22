@@ -48,6 +48,7 @@ export default function EditAccountScreen() {
         removeMpin: false,
         removeUpiPin: false,
         notes: account.notes ?? '',
+        profileId: account.profileId,
       });
     });
     return () => {

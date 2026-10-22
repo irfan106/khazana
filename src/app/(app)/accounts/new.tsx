@@ -6,10 +6,12 @@ import { AccountForm } from '@/components/accounts';
 import { IconButton, Screen, SCREEN_GUTTER, Text, useToast } from '@/design-system';
 import { useAccountMutations } from '@/hooks/useAccounts';
 import { useScreenProtection } from '@/hooks/useScreenProtection';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import { emptyAccountForm, toAccountInput } from '@/validation/accountSchema';
 
 export default function NewAccountScreen() {
   const toast = useToast();
+  const { defaultOwnerId } = useActiveProfile();
   const { create } = useAccountMutations();
   // PINs are typed on this screen.
   useScreenProtection();
@@ -22,7 +24,7 @@ export default function NewAccountScreen() {
         <View style={styles.spacer} />
       </View>
       <AccountForm
-        initialValues={emptyAccountForm()}
+        initialValues={emptyAccountForm(defaultOwnerId)}
         submitLabel="Save account"
         onSubmit={async (values) => {
           try {

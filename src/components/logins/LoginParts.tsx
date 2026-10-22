@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { AlertTriangle, ChevronRight } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
+import { OwnerBadge } from '@/components/people';
 import {
   cardThemeList,
   Divider,
@@ -83,6 +84,7 @@ export function LoginList({
                     {loginSubtitle(login)}
                   </Text>
                 </View>
+                <OwnerBadge profileId={login.profileId} />
                 {warning && (
                   <View style={styles.warning}>
                     <AlertTriangle size={13} color={colors.warning} strokeWidth={2} />

@@ -15,6 +15,8 @@ export interface LoginSummary extends Timestamps {
   hasNotes: boolean;
   passwordChangedAt: ISODateString;
   isFavorite: boolean;
+  /** Whose this is. */
+  profileId: EntityId;
   sortOrder: number;
 }
 
@@ -38,6 +40,8 @@ export interface NewLoginInput {
   category: LoginCategory;
   notes?: string | null;
   isFavorite?: boolean;
+  /** Defaults to the phone owner ('me'). */
+  profileId?: EntityId;
 }
 
 /** `undefined` keeps a value, `null` clears it. */

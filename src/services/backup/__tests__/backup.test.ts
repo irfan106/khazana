@@ -22,6 +22,7 @@ import {
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
 import { createLoginRepository } from '@/services/repositories/loginRepository';
+import { createProfileRepository } from '@/services/repositories/profileRepository';
 import { createReminderRepository } from '@/services/repositories/reminderRepository';
 import { createTagRepository } from '@/services/repositories/tagRepository';
 import { createTidyRepository } from '@/services/repositories/tidyRepository';
@@ -384,5 +385,45 @@ describe('backup bundle v6', () => {
     expect([...createTidyRepository(target.db).ignored()]).toEqual(['no-scan:d1']);
     source.close();
     target.close();
+  });
+});
+
+describe('backup bundle v7', () => {
+  it('keeps owners, and gives items with an unknown owner to Me', async () => {
+    const source = createTestDatabase();
+    const target = createTestDatabase();
+    const priya = createProfileRepository(source.db).create({ name: 'Priya', relation: 'spouse' });
+    const saved = createCardRepository(source.db).create({ ...card, profileId: priya.id });
+    const doc = createDocumentRepository(source.db).create({ type: 'pan', title: 'PAN' });
+
+    const bundle = parseBundle(
+      JSON.parse(JSON.stringify(await collectBundle(source.db, memoryIO()))),
+    );
+    bundle!.documents[0]!.profileId = 'someone-else';
+    applyBundle(target.db, bundle!, 'merge', memoryIO());
+
+    expect(
+      createProfileRepository(target.db)
+        .list()
+        .map((person) => person.name),
+    ).toEqual(['Me', 'Priya']);
+    expect(createCardRepository(target.db).get(saved.id)?.profileId).toBe(priya.id);
+    expect(createDocumentRepository(target.db).get(doc.id)?.profileId).toBe('me');
+    source.close();
+    target.close();
+  });
+
+  it('reads older backups as all belonging to Me', () => {
+    const old = parseBundle({
+      schemaVersion: 6,
+      exportedAt: '2026-01-01T00:00:00.000Z',
+      cards: [],
+      documents: [],
+      files: [],
+      reminders: [],
+      tags: [],
+      entityTags: [],
+    });
+    expect(old?.profiles).toEqual([]);
   });
 });

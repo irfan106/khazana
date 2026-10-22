@@ -8,6 +8,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { suggestBanks } from '@/constants/banks';
+import { OwnerField } from '@/components/people';
 import {
   Button,
   Chip,
@@ -130,6 +131,7 @@ export function AccountForm({ initialValues, submitLabel, onSubmit, saved }: Acc
           label="Account holder (optional)"
           autoCapitalize="characters"
         />
+        <OwnerField control={control} holderName={values.holderName} followName={!saved} />
         <Field
           control={control}
           name="nickname"

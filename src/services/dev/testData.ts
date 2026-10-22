@@ -175,6 +175,7 @@ function cardValues(index: number, random: Random, accountIds: string[]) {
     dueDay: isCredit ? days[(index + 3) % days.length]! : '',
     themeId: THEMES[index % THEMES.length]!,
     notes: [TEST_DATA_MARK, EXTRA_NOTES[index % EXTRA_NOTES.length]].filter(Boolean).join('\n'),
+    profileId: 'me',
   };
 }
 
@@ -208,6 +209,7 @@ function accountValues(index: number, random: Random) {
     mpin: index % 3 === 2 ? '' : digits(random, index % 2 ? 4 : 6),
     upiPin: index % 2 === 0 ? digits(random, 6) : '',
     notes: TEST_DATA_MARK,
+    profileId: 'me',
   };
 }
 
@@ -291,6 +293,7 @@ function loginValues(index: number, random: Random) {
     category: seed.category,
     notes:
       index % 3 === 0 ? `${TEST_DATA_MARK}\nRecovery code: ${digits(random, 8)}` : TEST_DATA_MARK,
+    profileId: 'me',
   };
 }
 

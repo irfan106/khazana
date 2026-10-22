@@ -29,6 +29,7 @@ export default function EditDocumentScreen() {
       {document && files && (
         <DocumentForm
           initialValues={documentToForm(document)}
+          editing
           existingFiles={files}
           submitLabel="Save changes"
           onSubmit={async ({ values, attachments, removedFileIds }) => {

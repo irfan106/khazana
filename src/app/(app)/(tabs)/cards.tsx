@@ -6,6 +6,7 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CardDetailSheet, CardStack, type RevealedCard } from '@/components/cards';
+import { OwnerBadge, PersonSwitcher } from '@/components/people';
 import {
   EmptyState,
   TAB_BAR_CLEARANCE,
@@ -25,6 +26,7 @@ import {
   useToast,
 } from '@/design-system';
 import { useCardMutations, useCards, useCardSecret } from '@/hooks/useCards';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import { useSecureCopy } from '@/hooks/useSecureCopy';
 import type { CardSummary } from '@/interfaces';
 import { formatExpiry } from '@/utils/expiry';
@@ -55,7 +57,8 @@ export default function CardsScreen() {
   const knownIds = useRef<Set<string> | null>(null);
   const { focus } = useLocalSearchParams<{ focus?: string }>();
 
-  const list = cards ?? [];
+  const people = useActiveProfile();
+  const list = people.filter(cards ?? []);
   const cardWidth = Math.min(width - SCREEN_GUTTER * 2, 400);
   const focused = list.find((card) => card.id === focusedId) ?? list[0] ?? null;
   const activeReveal = revealed && revealed.id === focused?.id ? revealed : null;
@@ -73,6 +76,8 @@ export default function CardsScreen() {
   const [handledFocus, setHandledFocus] = useState<string | null>(null);
   if (focus && focus !== handledFocus && cards?.some((card) => card.id === focus)) {
     setHandledFocus(focus);
+    // Someone else's card: show everyone so it can be brought to the front.
+    if (!list.some((card) => card.id === focus)) people.setActiveId(null);
     jumpTo(focus);
   } else if (!focus && handledFocus) {
     setHandledFocus(null);
@@ -171,6 +176,15 @@ export default function CardsScreen() {
         />
       </View>
 
+      {people.hasFamily && (
+        <PersonSwitcher
+          profiles={people.profiles}
+          active={people.active}
+          onChange={people.setActiveId}
+          onManage={() => router.push('/family')}
+        />
+      )}
+
       {isLoading ? (
         <View style={styles.loading}>
           <Skeleton height={cardWidth / 1.586} radius="card" />
@@ -179,8 +193,12 @@ export default function CardsScreen() {
         <Animated.View entering={riseIn(1)} style={styles.empty}>
           <EmptyState
             icon={CreditCard}
-            title="Your wallet is empty"
-            body="Add a credit or debit card to see it here."
+            title={people.active ? `No cards for ${people.active.name}` : 'Your wallet is empty'}
+            body={
+              people.active
+                ? 'Add one for them, or switch to Everyone.'
+                : 'Add a credit or debit card to see it here.'
+            }
             actionLabel="Add card"
             onAction={() => router.push('/cards/new')}
           />
@@ -276,9 +294,12 @@ function CardHeadline({ card }: { card: CardSummary }) {
 
   return (
     <View style={styles.headline}>
-      <Text variant="label" color="inkMuted" numberOfLines={1}>
-        {card.nickname || card.issuer} · {KIND_LABELS[card.kind]}
-      </Text>
+      <View style={styles.headlineTop}>
+        <OwnerBadge profileId={card.profileId} size={18} />
+        <Text variant="label" color="inkMuted" numberOfLines={1} style={styles.flexText}>
+          {card.nickname || card.issuer} · {KIND_LABELS[card.kind]}
+        </Text>
+      </View>
       <View style={styles.figureRow}>
         <Text variant="title" tabular numberOfLines={1} style={styles.figure}>
           {available != null ? formatMoney(available) : `•••• ${card.last4}`}
@@ -293,6 +314,8 @@ function CardHeadline({ card }: { card: CardSummary }) {
 }
 
 const styles = StyleSheet.create({
+  headlineTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  flexText: { flexShrink: 1 },
   content: { paddingTop: 8, gap: 8 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 76 },
   headerText: { flex: 1 },

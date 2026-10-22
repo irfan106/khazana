@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/common';
 import { TidyCard } from '@/components/tidy';
 import { Button, IconButton, riseIn, Screen, SCREEN_GUTTER, Text, useToast } from '@/design-system';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import { useTidyActions, useTidySuggestions } from '@/hooks/useTidyUp';
 import type { TidyKind, TidyMember } from '@/utils/tidyUp';
 
@@ -20,7 +21,8 @@ const SECTIONS: { title: string; kinds: TidyKind[] }[] = [
 export default function TidyUpScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const { suggestions, ignoredCount } = useTidySuggestions();
+  const { activeId, active } = useActiveProfile();
+  const { suggestions, ignoredCount } = useTidySuggestions(activeId);
   const { ignore, reset, remove } = useTidyActions();
 
   const open = (member: TidyMember) => {
@@ -51,7 +53,7 @@ export default function TidyUpScreen() {
       <View style={styles.header}>
         <IconButton icon={ChevronLeft} accessibilityLabel="Back" onPress={() => router.back()} />
         <View style={styles.headerText}>
-          <Text variant="headline">Tidy up</Text>
+          <Text variant="headline">{active ? `Tidy up · ${active.name}` : 'Tidy up'}</Text>
           {suggestions.length > 0 && (
             <Text variant="caption" color="inkMuted">
               {suggestions.length} suggestion{suggestions.length === 1 ? '' : 's'}

@@ -145,3 +145,28 @@ describe('spend target reminders', () => {
     expect(reminder!.title).toBe('Regalia: 2 spend targets not reached yet');
   });
 });
+
+describe('family members', () => {
+  it("says whose bill or document it is when it isn't yours", () => {
+    const now = new Date(2026, 0, 10);
+    const plan = planReminders(
+      [
+        {
+          id: 'c',
+          nickname: 'Millennia',
+          issuer: 'HDFC Bank',
+          dueDay: 20,
+          expMonth: 1,
+          expYear: 2031,
+          ownerName: 'Priya',
+        },
+      ],
+      [{ id: 'd', title: 'Passport', expiresOn: '2026-02-01', ownerName: 'Ravi Das' }],
+      { ...prefs },
+      now,
+    );
+    const titles = plan.map((item) => item.title);
+    expect(titles).toContain("Priya's Millennia bill due on the 20th");
+    expect(titles).toContain("Ravi Das' Passport expires in 7 days");
+  });
+});

@@ -55,11 +55,14 @@ export const accountFormSchema = z.object({
   removeMpin: z.boolean(),
   removeUpiPin: z.boolean(),
   notes: z.string().trim().max(500),
+  /** Whose this is (profile id). */
+  profileId: z.string().min(1),
 });
 
 export type AccountFormValues = z.infer<typeof accountFormSchema>;
 
-export const emptyAccountForm = (): AccountFormValues => ({
+export const emptyAccountForm = (profileId = 'me'): AccountFormValues => ({
+  profileId,
   bank: '',
   nickname: '',
   holderName: '',
@@ -96,5 +99,6 @@ export function toAccountInput(values: AccountFormValues): NewBankAccountInput {
     mpin: pinChange(values.mpin.trim(), values.removeMpin),
     upiPin: pinChange(values.upiPin.trim(), values.removeUpiPin),
     notes: values.notes.trim() || null,
+    profileId: values.profileId,
   };
 }

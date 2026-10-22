@@ -26,11 +26,14 @@ export const loginFormSchema = z.object({
   password: z.string().min(1, 'Enter the password or generate one.').max(256),
   category: z.enum(LOGIN_CATEGORIES),
   notes: z.string().trim().max(1000),
+  /** Whose this is (profile id). */
+  profileId: z.string().min(1),
 });
 
 export type LoginFormValues = z.infer<typeof loginFormSchema>;
 
-export const emptyLoginForm = (): LoginFormValues => ({
+export const emptyLoginForm = (profileId = 'me'): LoginFormValues => ({
+  profileId,
   title: '',
   url: '',
   username: '',
@@ -48,6 +51,7 @@ export function toLoginInput(values: LoginFormValues): NewLoginInput {
     password: values.password,
     category: values.category,
     notes: values.notes.trim() || null,
+    profileId: values.profileId,
   };
 }
 

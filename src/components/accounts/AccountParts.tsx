@@ -5,6 +5,7 @@ import { StyleSheet, View } from 'react-native';
 import { themeOf } from '@/components/cards';
 import { themeForBank } from '@/constants/banks';
 import { bankDesignFor } from '@/constants/cardDesigns';
+import { OwnerBadge } from '@/components/people';
 import {
   DEFAULT_CARD_THEME,
   Divider,
@@ -77,6 +78,7 @@ export function AccountList({
                     {accountSubtitle(account)}
                   </Text>
                 </View>
+                <OwnerBadge profileId={account.profileId} />
                 {hasPins && <KeyRound size={15} color={colors.inkSubtle} strokeWidth={1.8} />}
                 <ChevronRight size={18} color={colors.inkSubtle} strokeWidth={1.7} />
               </View>

@@ -24,6 +24,8 @@ export interface DocumentRecord extends Timestamps {
   issuer: string | null;
   fields: DocumentFields;
   isFavorite: boolean;
+  /** Whose this is. */
+  profileId: EntityId;
   sortOrder: number;
   notes: string | null;
 }
@@ -38,6 +40,8 @@ export interface NewDocumentInput {
   issuer?: string | null;
   fields?: DocumentFields;
   isFavorite?: boolean;
+  /** Defaults to the phone owner ('me'). */
+  profileId?: EntityId;
   notes?: string | null;
 }
 

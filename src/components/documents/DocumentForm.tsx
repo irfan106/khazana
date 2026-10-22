@@ -1,12 +1,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { documentTypeSpec, type ExtraFieldSpec } from '@/constants/documentTypes';
+import { OwnerField } from '@/components/people';
 import {
   Button,
   riseIn,
@@ -39,6 +40,8 @@ interface DocumentFormProps {
   existingFiles?: DocumentFile[];
   submitLabel: string;
   onSubmit: (result: DocumentFormResult) => Promise<boolean>;
+  /** Editing keeps the owner; new documents follow the holder's name. */
+  editing?: boolean;
 }
 
 const MAX_ATTACHMENTS = 8;
@@ -53,6 +56,7 @@ export function DocumentForm({
   existingFiles = [],
   submitLabel,
   onSubmit,
+  editing = false,
 }: DocumentFormProps) {
   const insets = useSafeAreaInsets();
   const { haptics } = useTheme();
@@ -89,6 +93,7 @@ export function DocumentForm({
     defaultValues: initialValues,
     mode: 'onTouched',
   });
+  const holderName = useWatch({ control, name: 'holderName' });
 
   const addCaptures = async (launch: () => Promise<CaptureSource[]>) => {
     if (capturing) return;
@@ -213,6 +218,7 @@ export function DocumentForm({
             autoCapitalize="words"
           />
         )}
+        <OwnerField control={control} holderName={holderName} followName={!editing} />
         {spec.issuerLabel && (
           <FormText
             control={control}

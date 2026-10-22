@@ -71,6 +71,7 @@ export const cardFormSchema = z
     dueDay: optionalDay,
     themeId: z.string().min(1),
     notes: z.string().trim().max(500),
+    profileId: z.string().min(1),
   })
   .superRefine((values, ctx) => {
     const digits = onlyDigits(values.number);
@@ -101,7 +102,12 @@ export const cardFormSchema = z
 
 export type CardFormValues = z.infer<typeof cardFormSchema>;
 
-export const emptyCardForm = (themeId: string, kind: CardKind = 'credit'): CardFormValues => ({
+export const emptyCardForm = (
+  themeId: string,
+  kind: CardKind = 'credit',
+  profileId = 'me',
+): CardFormValues => ({
+  profileId,
   number: '',
   network: 'other',
   expiry: '',
@@ -151,5 +157,6 @@ export function toNewCardInput(values: CardFormValues): NewCardInput {
     dueDay: toDay(values.dueDay),
     themeId: values.themeId,
     notes: values.notes.trim() || null,
+    profileId: values.profileId,
   };
 }

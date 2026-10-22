@@ -7,6 +7,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { OwnerField } from '@/components/people';
 import {
   Button,
   Chip,
@@ -70,6 +71,7 @@ export function LoginForm({ initialValues, submitLabel, onSubmit }: LoginFormPro
       contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
     >
       <Section title="Site or app" index={0}>
+        <OwnerField control={control} />
         <Controller
           control={control}
           name="title"

@@ -2,6 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { FileText } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
+import { OwnerBadge } from '@/components/people';
 import { DOCUMENT_TYPES } from '@/constants/documentTypes';
 import { PressableScale, Text, useTheme } from '@/design-system';
 import type { DocumentFile, DocumentRecord } from '@/interfaces';
@@ -69,6 +70,9 @@ export function DocumentTile({ document, cover, width, onPress }: DocumentTilePr
             {spec.shortLabel}
           </Text>
         </View>
+        <View style={styles.owner}>
+          <OwnerBadge profileId={document.profileId} size={24} />
+        </View>
       </View>
 
       <View style={styles.body}>
@@ -112,6 +116,7 @@ function AccentArt({
 }
 
 const styles = StyleSheet.create({
+  owner: { position: 'absolute', top: 8, right: 8 },
   tile: { borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   preview: { overflow: 'hidden' },
   art: { alignItems: 'center', justifyContent: 'center', gap: 2 },

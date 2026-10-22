@@ -8,6 +8,7 @@ import { DocumentForm, DocumentTypePicker } from '@/components/documents';
 import { DOCUMENT_TYPES } from '@/constants/documentTypes';
 import { IconButton, Screen, SCREEN_GUTTER, Text, useToast } from '@/design-system';
 import { isFileTooLarge, useDocumentMutations } from '@/hooks/useDocuments';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import type { DocumentType } from '@/interfaces';
 import { emptyDocumentForm, toNewDocumentInput } from '@/validation/documentSchema';
 
@@ -18,6 +19,7 @@ export default function NewDocumentScreen() {
   const params = useLocalSearchParams<{ type?: string }>();
   const insets = useSafeAreaInsets();
   const toast = useToast();
+  const { defaultOwnerId } = useActiveProfile();
   const { create } = useDocumentMutations();
   const presetType = isDocumentType(params.type) ? params.type : null;
   const [type, setType] = useState<DocumentType | null>(presetType);
@@ -39,7 +41,7 @@ export default function NewDocumentScreen() {
       {type ? (
         <DocumentForm
           key={type}
-          initialValues={emptyDocumentForm(type)}
+          initialValues={emptyDocumentForm(type, defaultOwnerId)}
           submitLabel="Save document"
           onSubmit={async ({ values, attachments }) => {
             try {

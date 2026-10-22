@@ -45,6 +45,8 @@ import { CardBack } from './CardBack';
 import { CardFace } from './CardFace';
 import { CardFlip } from './CardFlip';
 import { DayField, MoneyField, MoreRow, ordinal, StepBar } from './CardFormParts';
+import { OwnerField } from '@/components/people';
+
 import { CardPickStep, type PickedCard } from './CardPickStep';
 import { themeOf } from './CardStack';
 import { LookSwatch, ThemePicker } from './ThemePicker';
@@ -402,6 +404,8 @@ export function CardForm({
               />
             )}
           />
+
+          <OwnerField control={control} holderName={values.holderName} followName={!editing} />
 
           <View style={styles.actions}>
             {saveButton}

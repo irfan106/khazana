@@ -22,6 +22,8 @@ export interface BankAccountSummary extends Timestamps {
   hasMpin: boolean;
   hasUpiPin: boolean;
   isFavorite: boolean;
+  /** Whose this is. */
+  profileId: EntityId;
   sortOrder: number;
   notes: string | null;
 }
@@ -54,6 +56,8 @@ export interface NewBankAccountInput {
   mpin?: string | null;
   upiPin?: string | null;
   isFavorite?: boolean;
+  /** Defaults to the phone owner ('me'). */
+  profileId?: EntityId;
   notes?: string | null;
 }
 

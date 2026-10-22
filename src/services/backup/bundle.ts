@@ -1,4 +1,7 @@
+import { eq, ne } from 'drizzle-orm';
 import { z } from 'zod';
+
+import { ME_PROFILE_ID } from '../../interfaces/profile';
 
 import {
   bankAccounts,
@@ -11,6 +14,7 @@ import {
   documents,
   entityTags,
   logins,
+  profiles,
   reminders,
   renewalChecks,
   tags,
@@ -19,11 +23,11 @@ import {
 import type { AppDatabase } from '../db/types';
 
 /** Bump when the bundle shape changes; `parseBundle` must keep reading older versions. */
-export const BUNDLE_SCHEMA_VERSION = 6;
+export const BUNDLE_SCHEMA_VERSION = 7;
 
 // v2: bank accounts, card PIN + linked account. v3: logins. v4: benefits, spend
 // targets, card renewal month + helpline. v5: document bundles, renewal checks.
-// v6: ignored tidy-up suggestions.
+// v6: ignored tidy-up suggestions. v7: family profiles, owner on every item.
 
 const iso = z.string().min(1);
 const nullableText = z.string().nullable();
@@ -62,6 +66,8 @@ const cardSchema = z.object({
   themeId: z.string(),
   isFrozen: z.boolean(),
   isFavorite: z.boolean(),
+  /** Older backups have no owners: everything was the phone owner's. */
+  profileId: z.string().min(1).default('me'),
   sortOrder: z.number(),
   notes: nullableText,
   createdAt: iso,
@@ -85,6 +91,8 @@ const accountSchema = z.object({
   mpin: nullableText,
   upiPin: nullableText,
   isFavorite: z.boolean(),
+  /** Older backups have no owners: everything was the phone owner's. */
+  profileId: z.string().min(1).default('me'),
   sortOrder: z.number(),
   notes: nullableText,
   createdAt: iso,
@@ -102,6 +110,8 @@ const loginSchema = z.object({
   notes: nullableText,
   passwordChangedAt: iso,
   isFavorite: z.boolean(),
+  /** Older backups have no owners: everything was the phone owner's. */
+  profileId: z.string().min(1).default('me'),
   sortOrder: z.number(),
   createdAt: iso,
   updatedAt: iso,
@@ -162,6 +172,16 @@ const renewalCheckSchema = z.object({
   doneAt: iso,
 });
 
+const profileSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  relation: z.enum(['self', 'spouse', 'parent', 'child', 'sibling', 'other']),
+  color: z.string().min(1),
+  sortOrder: z.number(),
+  createdAt: iso,
+  updatedAt: iso,
+});
+
 const tidyDismissalSchema = z.object({
   key: z.string().min(1).max(4000),
   dismissedAt: iso,
@@ -187,6 +207,8 @@ const documentSchema = z.object({
   issuer: nullableText,
   fields: z.string(),
   isFavorite: z.boolean(),
+  /** Older backups have no owners: everything was the phone owner's. */
+  profileId: z.string().min(1).default('me'),
   sortOrder: z.number(),
   notes: nullableText,
   createdAt: iso,
@@ -241,6 +263,7 @@ export const bundleSchema = z.object({
     z.literal(3),
     z.literal(4),
     z.literal(5),
+    z.literal(6),
     z.literal(BUNDLE_SCHEMA_VERSION),
   ]),
   exportedAt: iso,
@@ -252,6 +275,7 @@ export const bundleSchema = z.object({
   docBundleItems: z.array(docBundleItemSchema).default([]),
   renewalChecks: z.array(renewalCheckSchema).default([]),
   tidyDismissals: z.array(tidyDismissalSchema).default([]),
+  profiles: z.array(profileSchema).default([]),
   cards: z.array(cardSchema),
   documents: z.array(documentSchema),
   files: z.array(fileSchema),
@@ -311,6 +335,7 @@ export async function collectBundle(
     docBundleItems: db.select().from(documentBundleItems).all(),
     renewalChecks: db.select().from(renewalChecks).all(),
     tidyDismissals: db.select().from(tidyDismissals).all(),
+    profiles: db.select().from(profiles).all(),
     cards: db.select().from(cards).all(),
     documents: db.select().from(documents).all(),
     files,
@@ -367,7 +392,34 @@ export function applyBundle(
       tx.delete(documentBundles).run();
       tx.delete(renewalChecks).run();
       tx.delete(tidyDismissals).run();
+      // "Me" survives a replace; the backup's own "Me" (if any) overwrites it below.
+      tx.delete(profiles).where(ne(profiles.id, ME_PROFILE_ID)).run();
     }
+
+    // People first, so items can keep their owner. Unknown owners fall back to "Me".
+    const profileIds = new Set(
+      tx
+        .select({ id: profiles.id })
+        .from(profiles)
+        .all()
+        .map((row) => row.id),
+    );
+    for (const profile of bundle.profiles) {
+      if (profile.id === ME_PROFILE_ID) {
+        if (mode === 'replace') {
+          tx.update(profiles)
+            .set({ name: profile.name, color: profile.color, updatedAt: profile.updatedAt })
+            .where(eq(profiles.id, ME_PROFILE_ID))
+            .run();
+        }
+        continue;
+      }
+      if (profileIds.has(profile.id)) continue;
+      tx.insert(profiles).values(profile).run();
+      profileIds.add(profile.id);
+    }
+    profileIds.add(ME_PROFILE_ID);
+    const owner = (profileId: string) => (profileIds.has(profileId) ? profileId : ME_PROFILE_ID);
 
     const existing = (rows: { id: string }[]) => new Set(rows.map((row) => row.id));
     const accountIds = existing(tx.select({ id: bankAccounts.id }).from(bankAccounts).all());
@@ -384,14 +436,18 @@ export function applyBundle(
 
     for (const account of bundle.accounts) {
       if (accountIds.has(account.id)) continue;
-      tx.insert(bankAccounts).values(account).run();
+      tx.insert(bankAccounts)
+        .values({ ...account, profileId: owner(account.profileId) })
+        .run();
       accountIds.add(account.id);
       added.accounts += 1;
     }
 
     for (const login of bundle.logins) {
       if (loginIds.has(login.id)) continue;
-      tx.insert(logins).values(login).run();
+      tx.insert(logins)
+        .values({ ...login, profileId: owner(login.profileId) })
+        .run();
       added.logins += 1;
     }
 
@@ -400,7 +456,7 @@ export function applyBundle(
       // A link to an account that isn't in this vault is dropped.
       const accountId = card.accountId && accountIds.has(card.accountId) ? card.accountId : null;
       tx.insert(cards)
-        .values({ ...card, accountId })
+        .values({ ...card, accountId, profileId: owner(card.profileId) })
         .run();
       added.cards += 1;
     }
@@ -419,7 +475,9 @@ export function applyBundle(
     const newDocumentIds = new Set<string>();
     for (const document of bundle.documents) {
       if (documentIds.has(document.id)) continue;
-      tx.insert(documents).values(document).run();
+      tx.insert(documents)
+        .values({ ...document, profileId: owner(document.profileId) })
+        .run();
       newDocumentIds.add(document.id);
       added.documents += 1;
     }

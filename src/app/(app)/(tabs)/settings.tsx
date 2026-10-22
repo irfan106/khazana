@@ -18,6 +18,7 @@ import {
   Sparkles,
   Timer,
   Trash2,
+  Users,
   Vibrate,
   Wand2,
 } from 'lucide-react-native';
@@ -52,6 +53,7 @@ import {
   useToast,
 } from '@/design-system';
 import { useCardLookMatches } from '@/hooks/useCards';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import { useTidySuggestions } from '@/hooks/useTidyUp';
 import { useNotificationPermission } from '@/hooks/useReminders';
 import { useVault } from '@/hooks/useVault';
@@ -101,6 +103,7 @@ export default function SettingsScreen() {
   const toast = useToast();
   const lookMatches = useCardLookMatches();
   const { suggestions: tidy } = useTidySuggestions();
+  const { profiles } = useActiveProfile();
   const vault = useVault();
   const settings = useSettingsStore();
   const notificationPermission = useNotificationPermission();
@@ -306,6 +309,17 @@ export default function SettingsScreen() {
       </SettingsSection>
 
       <SettingsSection title="Data" index={5}>
+        <SettingsRow
+          icon={Users}
+          label="Family"
+          hint={
+            profiles.length > 1
+              ? profiles.map((profile) => profile.name).join(', ')
+              : "Keep your family's cards and documents too."
+          }
+          onPress={() => router.push('/family')}
+        />
+        <SettingsDivider />
         <SettingsRow
           icon={Sparkles}
           label="Tidy up"

@@ -52,9 +52,17 @@ export async function requestNotificationPermission(): Promise<boolean> {
 
 function planFromVault(preferences: ReminderPreferences): PlannedReminder[] {
   const repos = repositories();
+  // Family members' things say whose they are: "Priya's HDFC bill…".
+  const names = new Map(
+    repos.profiles
+      .list()
+      .filter((profile) => profile.relation !== 'self')
+      .map((profile) => [profile.id, profile.name]),
+  );
+  const ownerName = (item: { profileId: string }) => names.get(item.profileId) ?? null;
   return planReminders(
-    repos.cards.list(),
-    repos.documents.list(),
+    repos.cards.list().map((card) => ({ ...card, ownerName: ownerName(card) })),
+    repos.documents.list().map((document) => ({ ...document, ownerName: ownerName(document) })),
     preferences,
     new Date(),
     repos.milestones.list(),

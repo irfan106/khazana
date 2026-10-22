@@ -28,6 +28,7 @@ const card = (overrides: Partial<CardSummary>): CardSummary => ({
   themeId: 'frost',
   isFrozen: false,
   isFavorite: false,
+  profileId: 'me',
   sortOrder: 1,
   notes: null,
   ...overrides,
@@ -45,6 +46,7 @@ const passport: DocumentRecord = {
   issuer: 'Pune',
   fields: { nationality: 'Indian', fileNumber: 'PN1234567890' },
   isFavorite: false,
+  profileId: 'me',
   sortOrder: 1,
   notes: null,
 };
@@ -113,6 +115,7 @@ describe('searchVault accounts', () => {
     hasMpin: true,
     hasUpiPin: false,
     isFavorite: false,
+    profileId: 'me',
     sortOrder: 1,
     notes: null,
   };
@@ -138,6 +141,7 @@ describe('searchVault logins', () => {
     hasNotes: false,
     passwordChangedAt: '',
     isFavorite: false,
+    profileId: 'me',
     sortOrder: 1,
   };
 

@@ -17,6 +17,7 @@ import {
   reminders,
   renewalChecks,
 } from '../db/schema';
+import { ME_PROFILE_ID } from '../../interfaces/profile';
 import type { AppDatabase } from '../db/types';
 import { definedOnly, newId, NotFoundError, nowIso } from './shared';
 
@@ -96,6 +97,7 @@ export function createDocumentRepository(db: AppDatabase) {
           issuer: input.issuer?.trim() || null,
           fields: JSON.stringify(input.fields ?? {}),
           isFavorite: input.isFavorite ?? false,
+          profileId: input.profileId ?? ME_PROFILE_ID,
           sortOrder: (top?.value ?? 0) + 1,
           notes: input.notes ?? null,
           createdAt: timestamp,

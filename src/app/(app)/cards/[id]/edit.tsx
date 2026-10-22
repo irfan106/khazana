@@ -53,6 +53,7 @@ export default function EditCardScreen() {
         dueDay: card.dueDay ? String(card.dueDay) : '',
         themeId: card.themeId,
         notes: card.notes ?? '',
+        profileId: card.profileId,
       });
     });
     return () => {

@@ -33,6 +33,8 @@ export const cards = sqliteTable(
     themeId: text('theme_id').notNull(),
     isFrozen: integer('is_frozen', { mode: 'boolean' }).notNull().default(false),
     isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
+    /** Whose this is (profiles.id); 'me' unless set. */
+    profileId: text('profile_id').notNull().default('me'),
     sortOrder: real('sort_order').notNull(),
     notes: text('notes'),
     createdAt: text('created_at').notNull(),

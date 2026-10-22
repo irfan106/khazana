@@ -16,6 +16,8 @@ export const logins = sqliteTable(
     notes: text('notes'),
     passwordChangedAt: text('password_changed_at').notNull(),
     isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
+    /** Whose this is (profiles.id); 'me' unless set. */
+    profileId: text('profile_id').notNull().default('me'),
     sortOrder: real('sort_order').notNull(),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),

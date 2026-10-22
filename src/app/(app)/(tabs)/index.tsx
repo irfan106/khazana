@@ -7,6 +7,7 @@ import Animated from 'react-native-reanimated';
 import { AccountList } from '@/components/accounts';
 import { EmptyState, TAB_BAR_CLEARANCE } from '@/components/common';
 import { LoginList } from '@/components/logins';
+import { PersonSwitcher, possessive } from '@/components/people';
 import { TidyBanner } from '@/components/tidy';
 import {
   AttentionList,
@@ -24,6 +25,7 @@ import { useBenefits } from '@/hooks/useBenefits';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
 import { useLoginHealth, useLogins } from '@/hooks/useLogins';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import { useTidySuggestions } from '@/hooks/useTidyUp';
 import type { DocumentType } from '@/interfaces';
 import { type AttentionItem, attentionItems, EXPIRY_WINDOW_DAYS } from '@/utils/attention';
@@ -47,16 +49,27 @@ const LOGINS_ON_HOME = 3;
 const enter = (index: number) => riseIn(index, { stagger: 70 });
 
 export default function HomeScreen() {
-  const { data: cards = [] } = useCards();
-  const { data: documents = [] } = useDocuments();
-  const { data: accounts = [] } = useAccounts();
+  const { data: allCards = [] } = useCards();
+  const { data: allDocuments = [] } = useDocuments();
+  const { data: allAccounts = [] } = useAccounts();
   const { data: benefits = [] } = useBenefits();
-  const { data: logins = [] } = useLogins();
+  const { data: allLogins = [] } = useLogins();
+  const people = useActiveProfile();
+  // With someone picked, every section shows only their things.
+  const cards = useMemo(() => people.filter(allCards), [people, allCards]);
+  const documents = useMemo(() => people.filter(allDocuments), [people, allDocuments]);
+  const accounts = useMemo(() => people.filter(allAccounts), [people, allAccounts]);
+  const logins = useMemo(() => people.filter(allLogins), [people, allLogins]);
   const { data: loginHealth = {} } = useLoginHealth();
   const [title] = useState(() => greeting());
   const [now] = useState(() => new Date());
   const [showAllAttention, setShowAllAttention] = useState(false);
-  const { suggestions: tidy } = useTidySuggestions();
+  const { suggestions: tidy } = useTidySuggestions(people.activeId);
+  const vaultEmpty =
+    allCards.length === 0 &&
+    allDocuments.length === 0 &&
+    allAccounts.length === 0 &&
+    allLogins.length === 0;
 
   const totalLimit = cards.reduce((sum, card) => sum + (card.creditLimit ?? 0), 0);
   const totalUsed = cards.reduce((sum, card) => sum + (card.outstanding ?? 0), 0);
@@ -120,7 +133,9 @@ export default function HomeScreen() {
           <Text variant="label" color="inkMuted">
             {title}
           </Text>
-          <Text variant="title">Your Vaultlet</Text>
+          <Text variant="title" numberOfLines={1}>
+            {people.active ? `${possessive(people.active)} Vaultlet` : 'Your Vaultlet'}
+          </Text>
         </View>
         <IconButton
           icon={Bell}
@@ -130,14 +145,33 @@ export default function HomeScreen() {
         />
       </Animated.View>
 
+      {people.hasFamily && (
+        <Animated.View entering={enter(0)}>
+          <PersonSwitcher
+            profiles={people.profiles}
+            active={people.active}
+            onChange={people.setActiveId}
+            onManage={() => router.push('/family')}
+          />
+        </Animated.View>
+      )}
+
       {isEmpty ? (
         <Animated.View entering={enter(1)}>
           <GlassSurface style={styles.emptyPanel}>
             <EmptyState
               icon={Sparkles}
-              title="Start your Vaultlet"
-              body="Add a card or a document. Everything stays encrypted on this phone."
-              actionLabel="Add your first card"
+              title={
+                vaultEmpty || !people.active
+                  ? 'Start your Vaultlet'
+                  : `Nothing for ${people.active.name} yet`
+              }
+              body={
+                vaultEmpty || !people.active
+                  ? 'Add a card or a document. Everything stays encrypted on this phone.'
+                  : 'Add their cards and documents, or switch to Everyone.'
+              }
+              actionLabel={vaultEmpty || !people.active ? 'Add your first card' : 'Add a card'}
               onAction={() => router.push('/cards/new')}
             />
           </GlassSurface>

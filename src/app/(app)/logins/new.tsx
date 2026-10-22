@@ -6,10 +6,12 @@ import { LoginForm } from '@/components/logins';
 import { IconButton, Screen, SCREEN_GUTTER, Text, useToast } from '@/design-system';
 import { useLoginMutations } from '@/hooks/useLogins';
 import { useScreenProtection } from '@/hooks/useScreenProtection';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import { emptyLoginForm, toLoginInput } from '@/validation/loginSchema';
 
 export default function NewLoginScreen() {
   const toast = useToast();
+  const { defaultOwnerId } = useActiveProfile();
   const { create } = useLoginMutations();
   // A password is on screen while it's typed or generated.
   useScreenProtection();
@@ -22,7 +24,7 @@ export default function NewLoginScreen() {
         <View style={styles.spacer} />
       </View>
       <LoginForm
-        initialValues={emptyLoginForm()}
+        initialValues={emptyLoginForm(defaultOwnerId)}
         submitLabel="Save password"
         onSubmit={async (values) => {
           try {

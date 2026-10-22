@@ -36,6 +36,7 @@ export default function EditLoginScreen() {
         password: secret.password,
         category: login.category,
         notes: secret.notes ?? '',
+        profileId: login.profileId,
       });
     });
     return () => {

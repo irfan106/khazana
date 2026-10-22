@@ -36,6 +36,8 @@ export interface CardSummary extends Timestamps {
   themeId: string;
   isFrozen: boolean;
   isFavorite: boolean;
+  /** Whose this is. */
+  profileId: EntityId;
   sortOrder: number;
   notes: string | null;
 }
@@ -68,6 +70,8 @@ export interface NewCardInput {
   themeId: string;
   isFrozen?: boolean;
   isFavorite?: boolean;
+  /** Defaults to the phone owner ('me'). */
+  profileId?: EntityId;
   notes?: string | null;
 }
 

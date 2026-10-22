@@ -23,9 +23,10 @@ function useIgnored() {
 
 /**
  * Duplicates, long-expired items and documents without scans, minus ignored ones,
- * plus how many were ignored (so they can be brought back).
+ * plus how many were ignored (so they can be brought back). With a person given,
+ * only their items count.
  */
-export function useTidySuggestions() {
+export function useTidySuggestions(profileId: string | null = null) {
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
   const { data: covers = {} } = useDocumentCovers();
@@ -35,11 +36,13 @@ export function useTidySuggestions() {
   const [now] = useState(() => new Date());
 
   return useMemo(() => {
+    const own = <T extends { profileId: string }>(items: T[]) =>
+      profileId ? items.filter((item) => item.profileId === profileId) : items;
     const input = {
-      cards,
-      documents,
-      accounts,
-      logins,
+      cards: own(cards),
+      documents: own(documents),
+      accounts: own(accounts),
+      logins: own(logins),
       documentsWithFiles: new Set(Object.keys(covers)),
     };
     const suggestions = tidySuggestions({ ...input, ignored }, now);
@@ -48,7 +51,7 @@ export function useTidySuggestions() {
         ? tidySuggestions({ ...input, ignored: new Set() }, now).length - suggestions.length
         : 0;
     return { suggestions, ignoredCount };
-  }, [cards, documents, covers, accounts, logins, ignored, now]);
+  }, [cards, documents, covers, accounts, logins, ignored, now, profileId]);
 }
 
 export function useTidyActions() {

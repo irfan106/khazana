@@ -24,6 +24,8 @@ export interface PlanCard {
   expYear: number;
   /** Month the card year renews, 1–12. */
   renewalMonth?: number | null;
+  /** A family member's name when it isn't the phone owner's card. */
+  ownerName?: string | null;
 }
 
 export interface PlanMilestone {
@@ -37,6 +39,8 @@ export interface PlanDocument {
   id: string;
   title: string;
   expiresOn: string | null;
+  /** A family member's name when it isn't the phone owner's document. */
+  ownerName?: string | null;
 }
 
 export interface PlannedReminder {
@@ -103,7 +107,15 @@ function minusDays(date: Date, days: number): Date {
   return copy;
 }
 
-const cardName = (card: PlanCard) => card.nickname.trim() || card.issuer;
+/** "Priya's", or nothing for the phone owner's own things. */
+const ownerPrefix = (ownerName: string | null | undefined) => {
+  const name = ownerName?.trim();
+  if (!name) return '';
+  return name.endsWith('s') ? `${name}' ` : `${name}'s `;
+};
+
+const cardName = (card: PlanCard) =>
+  `${ownerPrefix(card.ownerName)}${card.nickname.trim() || card.issuer}`;
 
 /** Next reminder `MILESTONE_LEAD` days before the card year renews on the 1st of `month`. */
 export function milestoneReminderDate(month: number, now: Date): Date {
@@ -203,7 +215,7 @@ export function planReminders(
           fireAt: fireAt.toISOString(),
           repeat: 'none',
           monthlyDay: null,
-          title: `${document.title} expires in ${lead} days`,
+          title: `${ownerPrefix(document.ownerName)}${document.title} expires in ${lead} days`,
           body: `Expires on ${expires.getDate()} ${MONTHS[expires.getMonth()]} ${expires.getFullYear()}. Start the renewal early.`,
         });
       }

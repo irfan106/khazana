@@ -2,6 +2,7 @@ import { and, asc, eq, isNull, max, sql } from 'drizzle-orm';
 
 import type { CardSecret, CardSummary, CardUpdate, NewCardInput } from '../../interfaces/card';
 import { cardBenefits, cardMilestones, cards, entityTags, reminders } from '../db/schema';
+import { ME_PROFILE_ID } from '../../interfaces/profile';
 import type { AppDatabase } from '../db/types';
 import { definedOnly, newId, NotFoundError, nowIso } from './shared';
 
@@ -29,6 +30,7 @@ const summaryColumns = {
   themeId: cards.themeId,
   isFrozen: cards.isFrozen,
   isFavorite: cards.isFavorite,
+  profileId: cards.profileId,
   sortOrder: cards.sortOrder,
   notes: cards.notes,
   createdAt: cards.createdAt,
@@ -165,6 +167,7 @@ export function createCardRepository(db: AppDatabase) {
           themeId: input.themeId,
           isFrozen: input.isFrozen ?? false,
           isFavorite: input.isFavorite ?? false,
+          profileId: input.profileId ?? ME_PROFILE_ID,
           sortOrder: (top?.value ?? 0) + 1,
           notes: input.notes ?? null,
           createdAt: timestamp,

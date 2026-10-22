@@ -8,6 +8,7 @@ import type {
 
 import { daysUntil, formatLongDate } from './dates';
 import { hostOf } from './passwords';
+import { sameName } from './people';
 
 export type TidyEntity = 'card' | 'document' | 'account' | 'login';
 
@@ -194,7 +195,8 @@ export function tidySuggestions(input: TidyInput, now = new Date()): TidySuggest
       (other) =>
         other.id !== doc.id &&
         other.type === doc.type &&
-        clean(other.holderName) === clean(doc.holderName) &&
+        other.profileId === doc.profileId &&
+        (!other.holderName || !doc.holderName || sameName(other.holderName, doc.holderName)) &&
         (!other.expiresOn || other.expiresOn > doc.expiresOn!),
     );
     if (!newer) continue;

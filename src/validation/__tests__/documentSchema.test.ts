@@ -94,6 +94,7 @@ describe('documentFormSchema', () => {
       issuer: 'Pune',
       fields: { nationality: 'Indian' },
       isFavorite: false,
+      profileId: 'me',
       sortOrder: 1,
       notes: null,
       createdAt: '',

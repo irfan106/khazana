@@ -38,6 +38,8 @@ interface SettingsState {
   lastBackupAt: string | null;
   /** Text-only recent queries (never digits — see utils/search). */
   recentSearches: string[];
+  /** Person the app is showing (profile id), or null for everyone. */
+  activeProfileId: string | null;
 
   setThemePreference: (preference: ThemePreference) => void;
   setHapticsEnabled: (enabled: boolean) => void;
@@ -55,6 +57,7 @@ interface SettingsState {
   setLastBackupAt: (iso: string | null) => void;
   addRecentSearch: (query: string) => void;
   clearRecentSearches: () => void;
+  setActiveProfileId: (profileId: string | null) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -76,6 +79,7 @@ export const useSettingsStore = create<SettingsState>()(
       billLeadDays: 3,
       lastBackupAt: null,
       recentSearches: [],
+      activeProfileId: null,
 
       setThemePreference: (themePreference) => set({ themePreference }),
       setHapticsEnabled: (hapticsEnabled) => set({ hapticsEnabled }),
@@ -101,12 +105,13 @@ export const useSettingsStore = create<SettingsState>()(
           return { recentSearches: [clean, ...rest].slice(0, 6) };
         }),
       clearRecentSearches: () => set({ recentSearches: [] }),
+      setActiveProfileId: (activeProfileId) => set({ activeProfileId }),
     }),
     {
       name: 'settings',
-      version: 4,
+      version: 5,
       storage: createJSONStorage(() => preferencesStateStorage),
-      // v1 → v4 only added fields; defaults fill them in.
+      // v1 → v5 only added fields; defaults fill them in.
       migrate: (persisted) => persisted as SettingsState,
     },
   ),

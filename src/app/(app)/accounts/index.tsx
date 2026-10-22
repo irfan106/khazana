@@ -8,10 +8,13 @@ import { AccountList } from '@/components/accounts';
 import { EmptyState } from '@/components/common';
 import { IconButton, riseIn, Screen, SCREEN_GUTTER, Text } from '@/design-system';
 import { useAccounts } from '@/hooks/useAccounts';
+import { useActiveProfile } from '@/hooks/useProfiles';
 
 export default function AccountsScreen() {
   const insets = useSafeAreaInsets();
-  const { data: accounts = [], isLoading } = useAccounts();
+  const { data: all = [], isLoading } = useAccounts();
+  const people = useActiveProfile();
+  const accounts = people.filter(all);
 
   return (
     <Screen padded={false} contentStyle={styles.screen}>

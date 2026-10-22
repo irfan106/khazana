@@ -15,6 +15,7 @@ import {
 } from '@/design-system';
 import { useTakeScannedCard } from '@/hooks/useCardScan';
 import { useCardMutations } from '@/hooks/useCards';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import type { CardKind } from '@/interfaces';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { formatCardNumber } from '@/utils/cardNetwork';
@@ -26,11 +27,12 @@ export default function NewCardScreen() {
   const takeScan = useTakeScannedCard();
   const params = useLocalSearchParams<{ kind?: CardKind }>();
   const defaultTheme = useSettingsStore((state) => state.defaultCardThemeId) || DEFAULT_CARD_THEME;
+  const { defaultOwnerId } = useActiveProfile();
 
   // A scan result (if we came from the camera) prefills the form once, for review.
   const [initial] = useState<{ values: CardFormValues; scanned: boolean }>(() => {
     const scan = takeScan();
-    const empty = emptyCardForm(defaultTheme, params.kind);
+    const empty = emptyCardForm(defaultTheme, params.kind, defaultOwnerId);
     if (!scan?.number) return { values: empty, scanned: false };
     const network = scan.network ?? 'other';
     return {

@@ -6,6 +6,7 @@ import Animated, { LinearTransition } from 'react-native-reanimated';
 
 import { EmptyState, TAB_BAR_CLEARANCE } from '@/components/common';
 import { DocumentTile } from '@/components/documents';
+import { PersonSwitcher } from '@/components/people';
 import { DOCUMENT_TYPE_ORDER, DOCUMENT_TYPES } from '@/constants/documentTypes';
 import {
   Chip,
@@ -19,6 +20,7 @@ import {
   Text,
 } from '@/design-system';
 import { useDocumentCovers, useDocuments } from '@/hooks/useDocuments';
+import { useActiveProfile } from '@/hooks/useProfiles';
 import type { DocumentRecord, DocumentType } from '@/interfaces';
 import { expiryStatus } from '@/utils/dates';
 
@@ -27,6 +29,7 @@ const COLUMN_GAP = 12;
 export default function DocumentsScreen() {
   const { width } = useWindowDimensions();
   const { data: documents, isLoading } = useDocuments();
+  const people = useActiveProfile();
   const { data: covers = {} } = useDocumentCovers();
   const [filter, setFilter] = useState<DocumentType | 'all'>('all');
   const { type: requestedType } = useLocalSearchParams<{ type?: DocumentType }>();
@@ -43,7 +46,7 @@ export default function DocumentsScreen() {
     if (requestedType && requestedType === handledType) router.setParams({ type: undefined });
   }, [requestedType, handledType]);
 
-  const list = useMemo(() => documents ?? [], [documents]);
+  const list = useMemo(() => people.filter(documents ?? []), [people, documents]);
   const presentTypes = DOCUMENT_TYPE_ORDER.filter((type) => list.some((doc) => doc.type === type));
   const activeFilter = filter !== 'all' && presentTypes.includes(filter) ? filter : 'all';
   const visible = activeFilter === 'all' ? list : list.filter((doc) => doc.type === activeFilter);
@@ -81,6 +84,17 @@ export default function DocumentsScreen() {
           onPress={() => router.push('/documents/new')}
         />
       </View>
+
+      {people.hasFamily && (
+        <View style={styles.switcher}>
+          <PersonSwitcher
+            profiles={people.profiles}
+            active={people.active}
+            onChange={people.setActiveId}
+            onManage={() => router.push('/family')}
+          />
+        </View>
+      )}
 
       {isLoading ? (
         <View style={styles.grid}>
@@ -149,6 +163,7 @@ export default function DocumentsScreen() {
 }
 
 const styles = StyleSheet.create({
+  switcher: { paddingHorizontal: SCREEN_GUTTER },
   content: { paddingTop: 8, gap: 12 },
   header: {
     flexDirection: 'row',

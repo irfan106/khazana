@@ -27,6 +27,7 @@ const doc = (id: string, extra: Partial<DocumentRecord> = {}): DocumentRecord =>
     title: 'Passport',
     number: null,
     holderName: 'Asha Rao',
+    profileId: 'me',
     expiresOn: null,
     fields: {},
     ...extra,
@@ -124,5 +125,21 @@ describe('tidySuggestions', () => {
     expect(
       tidySuggestions({ ...base, ignored: new Set(['no-scan:d1']) }, now).map((item) => item.key),
     ).toEqual(['no-scan:d2']);
+  });
+});
+
+describe('tidySuggestions with family', () => {
+  it("doesn't call a document replaced by someone else's newer one", () => {
+    const keys = tidySuggestions(
+      input({
+        documents: [
+          doc('mine', { expiresOn: '2025-01-01', holderName: null }),
+          doc('hers', { expiresOn: '2035-01-01', holderName: null, profileId: 'priya' }),
+        ],
+        documentsWithFiles: new Set(['mine', 'hers']),
+      }),
+      now,
+    ).map((item) => item.key);
+    expect(keys).toEqual([]);
   });
 });
