@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { FileText, Plus, Search } from 'lucide-react-native';
+import { FileText, FolderOpen, Plus, Search } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { LinearTransition } from 'react-native-reanimated';
@@ -65,6 +65,11 @@ export default function DocumentsScreen() {
             </Text>
           )}
         </Animated.View>
+        <IconButton
+          icon={FolderOpen}
+          accessibilityLabel="Bundles"
+          onPress={() => router.push('/bundles')}
+        />
         <IconButton
           icon={Search}
           accessibilityLabel="Search documents"

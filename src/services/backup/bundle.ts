@@ -5,20 +5,23 @@ import {
   cardBenefits,
   cardMilestones,
   cards,
+  documentBundleItems,
+  documentBundles,
   documentFiles,
   documents,
   entityTags,
   logins,
   reminders,
+  renewalChecks,
   tags,
 } from '../db/schema';
 import type { AppDatabase } from '../db/types';
 
 /** Bump when the bundle shape changes; `parseBundle` must keep reading older versions. */
-export const BUNDLE_SCHEMA_VERSION = 4;
+export const BUNDLE_SCHEMA_VERSION = 5;
 
 // v2: bank accounts, card PIN + linked account. v3: logins. v4: benefits, spend
-// targets, card renewal month + helpline.
+// targets, card renewal month + helpline. v5: document bundles, renewal checks.
 
 const iso = z.string().min(1);
 const nullableText = z.string().nullable();
@@ -136,6 +139,27 @@ const milestoneSchema = z.object({
   updatedAt: iso,
 });
 
+const docBundleSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  presetId: nullableText,
+  notes: nullableText,
+  createdAt: iso,
+  updatedAt: iso,
+});
+
+const docBundleItemSchema = z.object({
+  bundleId: z.string().min(1),
+  documentId: z.string().min(1),
+  position: z.number().int().nonnegative(),
+});
+
+const renewalCheckSchema = z.object({
+  documentId: z.string().min(1),
+  itemId: z.string().min(1),
+  doneAt: iso,
+});
+
 const documentSchema = z.object({
   id: z.string().min(1),
   type: z.enum([
@@ -208,6 +232,7 @@ export const bundleSchema = z.object({
     z.literal(1),
     z.literal(2),
     z.literal(3),
+    z.literal(4),
     z.literal(BUNDLE_SCHEMA_VERSION),
   ]),
   exportedAt: iso,
@@ -215,6 +240,9 @@ export const bundleSchema = z.object({
   logins: z.array(loginSchema).default([]),
   benefits: z.array(benefitSchema).default([]),
   milestones: z.array(milestoneSchema).default([]),
+  docBundles: z.array(docBundleSchema).default([]),
+  docBundleItems: z.array(docBundleItemSchema).default([]),
+  renewalChecks: z.array(renewalCheckSchema).default([]),
   cards: z.array(cardSchema),
   documents: z.array(documentSchema),
   files: z.array(fileSchema),
@@ -270,6 +298,9 @@ export async function collectBundle(
     logins: db.select().from(logins).all(),
     benefits: db.select().from(cardBenefits).all(),
     milestones: db.select().from(cardMilestones).all(),
+    docBundles: db.select().from(documentBundles).all(),
+    docBundleItems: db.select().from(documentBundleItems).all(),
+    renewalChecks: db.select().from(renewalChecks).all(),
     cards: db.select().from(cards).all(),
     documents: db.select().from(documents).all(),
     files,
@@ -322,6 +353,9 @@ export function applyBundle(
       tx.delete(logins).run();
       tx.delete(cardBenefits).run();
       tx.delete(cardMilestones).run();
+      tx.delete(documentBundleItems).run();
+      tx.delete(documentBundles).run();
+      tx.delete(renewalChecks).run();
     }
 
     const existing = (rows: { id: string }[]) => new Set(rows.map((row) => row.id));
@@ -377,6 +411,26 @@ export function applyBundle(
       tx.insert(documents).values(document).run();
       newDocumentIds.add(document.id);
       added.documents += 1;
+    }
+
+    // Bundles keep only documents that exist after this import.
+    const allDocumentIds = new Set([...documentIds, ...newDocumentIds]);
+    const docBundleIds = existing(
+      tx.select({ id: documentBundles.id }).from(documentBundles).all(),
+    );
+    const newBundleIds = new Set<string>();
+    for (const docBundle of bundle.docBundles) {
+      if (docBundleIds.has(docBundle.id)) continue;
+      tx.insert(documentBundles).values(docBundle).run();
+      newBundleIds.add(docBundle.id);
+    }
+    for (const item of bundle.docBundleItems) {
+      if (!newBundleIds.has(item.bundleId) || !allDocumentIds.has(item.documentId)) continue;
+      tx.insert(documentBundleItems).values(item).onConflictDoNothing().run();
+    }
+    for (const check of bundle.renewalChecks) {
+      if (!newDocumentIds.has(check.documentId)) continue;
+      tx.insert(renewalChecks).values(check).onConflictDoNothing().run();
     }
 
     for (const file of bundle.files) {

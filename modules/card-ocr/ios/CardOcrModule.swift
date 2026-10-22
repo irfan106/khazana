@@ -46,6 +46,55 @@ public class CardOcrModule: Module {
         }
       }
     }
+
+    // Words with their boxes as fractions of the image (top-left origin), for masking.
+    AsyncFunction("recognizeWordsAsync") { (uri: URL, promise: Promise) in
+      guard let image = UIImage(contentsOfFile: uri.path), let cgImage = image.cgImage else {
+        promise.reject("ERR_IMAGE", "Could not read the image")
+        return
+      }
+
+      let request = VNRecognizeTextRequest { request, error in
+        if let error = error {
+          promise.reject("ERR_OCR", error.localizedDescription)
+          return
+        }
+        var words: [[String: Any]] = []
+        for observation in (request.results as? [VNRecognizedTextObservation]) ?? [] {
+          guard let candidate = observation.topCandidates(1).first else { continue }
+          let text = candidate.string
+          text.enumerateSubstrings(in: text.startIndex..<text.endIndex, options: .byWords) {
+            word, range, _, _ in
+            guard let word = word,
+              let box = try? candidate.boundingBox(for: range)?.boundingBox
+            else { return }
+            words.append([
+              "text": word,
+              "x": box.minX,
+              "y": 1 - box.maxY,
+              "width": box.width,
+              "height": box.height,
+            ])
+          }
+        }
+        promise.resolve(words)
+      }
+      request.recognitionLevel = .accurate
+      request.usesLanguageCorrection = false
+
+      let handler = VNImageRequestHandler(
+        cgImage: cgImage,
+        orientation: CGImagePropertyOrientation(image.imageOrientation),
+        options: [:]
+      )
+      DispatchQueue.global(qos: .userInitiated).async {
+        do {
+          try handler.perform([request])
+        } catch {
+          promise.reject("ERR_OCR", error.localizedDescription)
+        }
+      }
+    }
   }
 }
 

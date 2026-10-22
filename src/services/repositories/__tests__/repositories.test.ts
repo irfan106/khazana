@@ -7,6 +7,10 @@ import {
   createBenefitRepository,
   createMilestoneRepository,
 } from '@/services/repositories/benefitRepository';
+import {
+  createBundleRepository,
+  createRenewalCheckRepository,
+} from '@/services/repositories/bundleRepository';
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
 import { createLoginRepository } from '@/services/repositories/loginRepository';
@@ -409,5 +413,45 @@ describe('benefit and milestone repositories', () => {
     expect(card).toMatchObject({ renewalMonth: 3, helpline: '1800 123 4567' });
     expect(cards.update(card.id, { helpline: '' }).helpline).toBeNull();
     expect(() => cards.update(card.id, { renewalMonth: 13 })).toThrow('Invalid renewal month.');
+  });
+});
+
+describe('bundle and renewal check repositories', () => {
+  it('keeps documents in order, once each, and drops deleted ones', () => {
+    const docs = createDocumentRepository(testDb.db);
+    const bundles = createBundleRepository(testDb.db);
+    const aadhaar = docs.create({ type: 'aadhaar', title: 'Aadhaar' });
+    const pan = docs.create({ type: 'pan', title: 'PAN' });
+
+    const kyc = bundles.create({
+      name: ' KYC ',
+      presetId: 'kyc',
+      documentIds: [pan.id, aadhaar.id, pan.id, 'missing'],
+    });
+    expect(kyc).toMatchObject({ name: 'KYC', presetId: 'kyc', documentIds: [pan.id, aadhaar.id] });
+    expect(bundles.update(kyc.id, { documentIds: [aadhaar.id] }).documentIds).toEqual([aadhaar.id]);
+    expect(() => bundles.create({ name: ' ', documentIds: [] })).toThrow();
+
+    docs.remove(aadhaar.id);
+    expect(bundles.get(kyc.id).documentIds).toEqual([]);
+    bundles.remove(kyc.id);
+    expect(bundles.list()).toHaveLength(0);
+  });
+
+  it('ticks items and starts over when the expiry changes', () => {
+    const docs = createDocumentRepository(testDb.db);
+    const checks = createRenewalCheckRepository(testDb.db);
+    const passport = docs.create({ type: 'passport', title: 'Passport', expiresOn: '2027-01-01' });
+
+    checks.set(passport.id, 'old-passport', true);
+    checks.set(passport.id, 'old-passport', true);
+    checks.set(passport.id, 'fee', true);
+    checks.set(passport.id, 'fee', false);
+    expect(checks.list(passport.id).map((check) => check.itemId)).toEqual(['old-passport']);
+
+    docs.update(passport.id, { notes: 'unchanged expiry' });
+    expect(checks.list(passport.id)).toHaveLength(1);
+    docs.update(passport.id, { expiresOn: '2037-01-01' });
+    expect(checks.list(passport.id)).toHaveLength(0);
   });
 });

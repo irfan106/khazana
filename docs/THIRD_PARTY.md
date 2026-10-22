@@ -18,3 +18,9 @@ The software is provided "as is", without warranty of any kind.
 cards so they're easy to recognise. No bank, network or partner logos or trademarked
 artwork (such as the American Express centurion) are included; bank names appear only
 as text.
+
+## Renewal checklists
+
+`src/constants/renewalChecklists.ts` summarises public guidance from Passport Seva
+(passportindia.gov.in), Parivahan Sarathi / Vahan and IRDAI, checked October 2026.
+It is a reminder list, not legal advice; the app links to the official sites.

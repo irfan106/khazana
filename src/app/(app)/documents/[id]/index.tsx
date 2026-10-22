@@ -14,8 +14,14 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DocumentGallery, DocumentTypeIcon, ExpiryBadge } from '@/components/documents';
-import { DOCUMENT_TYPES, FILE_ROLE_LABELS } from '@/constants/documentTypes';
+import {
+  DocumentGallery,
+  DocumentTypeIcon,
+  ExpiryBadge,
+  RenewalChecklist,
+  renewalIsOpen,
+} from '@/components/documents';
+import { DOCUMENT_TYPES } from '@/constants/documentTypes';
 import {
   Button,
   Divider,
@@ -23,20 +29,19 @@ import {
   riseIn,
   Screen,
   SCREEN_GUTTER,
-  Sheet,
   Text,
   useTheme,
   useToast,
 } from '@/design-system';
 import { useConfirmIdentity } from '@/hooks/useConfirmIdentity';
+import { useRenewalChecks, useRenewalCheckToggle } from '@/hooks/useDocumentSharing';
 import {
   useDocument,
   useDocumentFiles,
   useDocumentMutations,
-  useShareDocumentFile,
+  useDocuments,
 } from '@/hooks/useDocuments';
 import { useSecureCopy } from '@/hooks/useSecureCopy';
-import type { DocumentFile } from '@/interfaces';
 import { formatLongDate, parseDisplayDate } from '@/utils/dates';
 import { formatAadhaar } from '@/utils/documentNumbers';
 
@@ -53,11 +58,11 @@ export default function DocumentDetailScreen() {
   const { remove } = useDocumentMutations();
   const confirmIdentity = useConfirmIdentity();
   const secureCopy = useSecureCopy();
-  const shareFile = useShareDocumentFile();
+  const { data: allDocuments = [] } = useDocuments();
+  const { data: renewalDone = new Set<string>() } = useRenewalChecks(id);
+  const toggleRenewal = useRenewalCheckToggle(id);
 
   const [revealed, setRevealed] = useState(false);
-  const [page, setPage] = useState(0);
-  const [shareOpen, setShareOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -80,7 +85,6 @@ export default function DocumentDetailScreen() {
         ? formatAadhaar(number)
         : `XXXX XXXX ${number.slice(-4)}`
       : number;
-  const shareTarget: DocumentFile | undefined = files[Math.min(page, files.length - 1)];
 
   const toggleReveal = async () => {
     if (revealed) return setRevealed(false);
@@ -93,16 +97,6 @@ export default function DocumentDetailScreen() {
   const copyNumber = async () => {
     if (sensitive && !revealed && !(await confirmIdentity(`Copy ${spec.number.label}`))) return;
     await secureCopy(number, spec.number.label);
-  };
-
-  const share = async () => {
-    if (!shareTarget) return;
-    setShareOpen(false);
-    try {
-      await shareFile(shareTarget, document.title);
-    } catch {
-      toast.show({ message: "Couldn't open the share sheet.", tone: 'error' });
-    }
   };
 
   const handleDelete = () => {
@@ -151,7 +145,6 @@ export default function DocumentDetailScreen() {
             <DocumentGallery
               files={files}
               width={galleryWidth}
-              onIndexChange={setPage}
               onOpen={(file) =>
                 router.push({
                   pathname: '/documents/[id]/file/[fileId]',
@@ -239,6 +232,23 @@ export default function DocumentDetailScreen() {
           </Panel>
         </Animated.View>
 
+        {renewalIsOpen(document) && (
+          <Animated.View entering={riseIn(3)}>
+            <RenewalChecklist
+              document={document}
+              done={renewalDone}
+              onToggle={(itemId, done) => toggleRenewal.mutate({ itemId, done })}
+              documents={allDocuments}
+              onOpenDocument={(other) =>
+                router.push({ pathname: '/documents/[id]', params: { id: other.id } })
+              }
+              onAddDocument={(type) =>
+                router.push({ pathname: '/documents/new', params: { type } })
+              }
+            />
+          </Animated.View>
+        )}
+
         {document.notes ? (
           <Animated.View entering={riseIn(3)}>
             <Panel>
@@ -251,13 +261,15 @@ export default function DocumentDetailScreen() {
         ) : null}
 
         <Animated.View entering={riseIn(4)} style={styles.actions}>
-          {shareTarget && (
+          {files.length > 0 && (
             <Button
               label="Share a copy"
               icon={Share2}
               variant="glass"
               fullWidth
-              onPress={() => setShareOpen(true)}
+              onPress={() =>
+                router.push({ pathname: '/documents/[id]/share', params: { id: document.id } })
+              }
             />
           )}
           <Button
@@ -270,18 +282,6 @@ export default function DocumentDetailScreen() {
           />
         </Animated.View>
       </ScrollView>
-
-      <Sheet visible={shareOpen} onClose={() => setShareOpen(false)} title="Share a copy?">
-        <View style={styles.sheetBody}>
-          <Text color="inkMuted">
-            This shares an unencrypted copy of the{' '}
-            {shareTarget ? FILE_ROLE_LABELS[shareTarget.role].toLowerCase() : 'file'}
-            {files.length > 1 ? ' you are viewing' : ''}. Whoever receives it can keep it.
-          </Text>
-          <Button label="Share" icon={Share2} fullWidth onPress={share} />
-          <Button label="Cancel" variant="ghost" fullWidth onPress={() => setShareOpen(false)} />
-        </View>
-      </Sheet>
     </Screen>
   );
 }
@@ -389,5 +389,4 @@ const styles = StyleSheet.create({
   infoValue: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   value: { flex: 1 },
   actions: { gap: 10, marginTop: 4 },
-  sheetBody: { gap: 12 },
 });

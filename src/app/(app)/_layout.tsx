@@ -21,6 +21,11 @@ export default function AppLayout() {
       <Stack.Screen name="documents/new" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="documents/[id]/index" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="documents/[id]/edit" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="documents/[id]/share" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="bundles/index" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="bundles/new" options={{ animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="bundles/[id]/index" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="bundles/[id]/edit" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen
         name="documents/[id]/file/[fileId]"
         options={{ animation: 'fade', contentStyle: { backgroundColor: '#05080F' } }}

@@ -1,6 +1,5 @@
 import { File } from 'expo-file-system';
 import { ImageManipulator, type ImageRef, SaveFormat } from 'expo-image-manipulator';
-import * as Sharing from 'expo-sharing';
 
 import type { DocumentFile, DocumentFileRole } from '../../interfaces/document';
 import { bytesToBase64, wipeBytes } from '../crypto';
@@ -167,15 +166,4 @@ export async function openTempCopy(
   const temp = writeTempFile(bytes, `${baseName}.${extensionFor(file.mime)}`);
   wipeBytes(bytes);
   return { uri: temp.uri, dispose: () => deleteTempFile(temp) };
-}
-
-/** Shares an unencrypted copy via the system sheet, then deletes it. */
-export async function shareDocumentFile(file: DocumentFile, baseName: string): Promise<void> {
-  if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available.');
-  const copy = await openTempCopy(file, baseName);
-  try {
-    await Sharing.shareAsync(copy.uri, { mimeType: file.mime, dialogTitle: baseName });
-  } finally {
-    copy.dispose();
-  }
 }

@@ -15,6 +15,10 @@ import {
   createBenefitRepository,
   createMilestoneRepository,
 } from '@/services/repositories/benefitRepository';
+import {
+  createBundleRepository,
+  createRenewalCheckRepository,
+} from '@/services/repositories/bundleRepository';
 import { createCardRepository } from '@/services/repositories/cardRepository';
 import { createDocumentRepository } from '@/services/repositories/documentRepository';
 import { createLoginRepository } from '@/services/repositories/loginRepository';
@@ -332,6 +336,36 @@ describe('backup bundle v4', () => {
     ).not.toContain('orphan');
     expect(createBenefitRepository(target.db).list()).toHaveLength(1);
     expect(createMilestoneRepository(target.db).list()).toHaveLength(1);
+    source.close();
+    target.close();
+  });
+});
+
+describe('backup bundle v5', () => {
+  it('round-trips document bundles and renewal checks, dropping missing documents', async () => {
+    const source = createTestDatabase();
+    const target = createTestDatabase();
+    const docs = createDocumentRepository(source.db);
+    const passport = docs.create({ type: 'passport', title: 'Passport', expiresOn: '2027-01-01' });
+    const pan = docs.create({ type: 'pan', title: 'PAN' });
+    const visa = createBundleRepository(source.db).create({
+      name: 'Visa',
+      presetId: 'visa',
+      documentIds: [passport.id, pan.id],
+    });
+    createRenewalCheckRepository(source.db).set(passport.id, 'fee', true);
+
+    const bundle = parseBundle(
+      JSON.parse(JSON.stringify(await collectBundle(source.db, memoryIO()))),
+    );
+    bundle!.docBundleItems.push({ bundleId: visa.id, documentId: 'gone', position: 2 });
+    applyBundle(target.db, bundle!, 'merge', memoryIO());
+
+    expect(createBundleRepository(target.db).get(visa.id).documentIds).toEqual([
+      passport.id,
+      pan.id,
+    ]);
+    expect(createRenewalCheckRepository(target.db).list(passport.id)).toHaveLength(1);
     source.close();
     target.close();
   });

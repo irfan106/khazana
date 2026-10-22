@@ -8,7 +8,15 @@ import type {
   NewDocumentFileInput,
   NewDocumentInput,
 } from '../../interfaces/document';
-import { documentFiles, documents, type DocumentRow, entityTags, reminders } from '../db/schema';
+import {
+  documentBundleItems,
+  documentFiles,
+  documents,
+  type DocumentRow,
+  entityTags,
+  reminders,
+  renewalChecks,
+} from '../db/schema';
 import type { AppDatabase } from '../db/types';
 import { definedOnly, newId, NotFoundError, nowIso } from './shared';
 
@@ -99,16 +107,22 @@ export function createDocumentRepository(db: AppDatabase) {
     },
 
     update(id: string, patch: DocumentUpdate): DocumentRecord {
-      require(id);
+      const before = require(id);
       const { fields, ...rest } = definedOnly(patch);
-      db.update(documents)
-        .set({
-          ...rest,
-          ...(fields !== undefined && { fields: JSON.stringify(fields) }),
-          updatedAt: nowIso(),
-        })
-        .where(eq(documents.id, id))
-        .run();
+      db.transaction((tx) => {
+        tx.update(documents)
+          .set({
+            ...rest,
+            ...(fields !== undefined && { fields: JSON.stringify(fields) }),
+            updatedAt: nowIso(),
+          })
+          .where(eq(documents.id, id))
+          .run();
+        // A new expiry means it was renewed: the checklist starts over next time.
+        if (patch.expiresOn !== undefined && patch.expiresOn !== before.expiresOn) {
+          tx.delete(renewalChecks).where(eq(renewalChecks.documentId, id)).run();
+        }
+      });
       return require(id);
     },
 
@@ -120,7 +134,8 @@ export function createDocumentRepository(db: AppDatabase) {
     },
 
     /**
-     * Deletes the document, its file metadata, reminders and tag links.
+     * Deletes the document, its file metadata, reminders, tag links, bundle places
+     * and renewal checks.
      * Returns the file ids so the caller can delete the encrypted blobs.
      */
     remove(id: string): string[] {
@@ -137,6 +152,8 @@ export function createDocumentRepository(db: AppDatabase) {
         tx.delete(entityTags)
           .where(and(eq(entityTags.entityType, 'document'), eq(entityTags.entityId, id)))
           .run();
+        tx.delete(documentBundleItems).where(eq(documentBundleItems.documentId, id)).run();
+        tx.delete(renewalChecks).where(eq(renewalChecks.documentId, id)).run();
         tx.delete(documentFiles).where(eq(documentFiles.documentId, id)).run();
         tx.delete(documents).where(eq(documents.id, id)).run();
         return fileIds;

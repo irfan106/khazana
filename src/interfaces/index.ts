@@ -1,5 +1,6 @@
 export * from './account';
 export * from './benefit';
+export * from './bundle';
 export * from './card';
 export * from './common';
 export * from './document';

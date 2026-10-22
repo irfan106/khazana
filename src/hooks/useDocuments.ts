@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type {
   DocumentFile,
@@ -20,7 +20,6 @@ import {
   removeDocument,
   removeDocumentFile,
   scanDocumentPages,
-  shareDocumentFile,
 } from '@/services/documents';
 import { withExternalActivity } from '@/services/externalActivity';
 import { repositories } from '@/services/repositories';
@@ -162,14 +161,6 @@ export function useDocumentCapture() {
     pdf: () => withExternalActivity(() => pickPdf()),
     discard: discardCaptures,
   };
-}
-
-export function useShareDocumentFile() {
-  return useCallback(
-    (file: DocumentFile, baseName: string) =>
-      withExternalActivity(() => shareDocumentFile(file, baseName)),
-    [],
-  );
 }
 
 /** Decrypts a file to a temp path while mounted (PDF viewer); deleted on unmount. */
