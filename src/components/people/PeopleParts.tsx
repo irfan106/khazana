@@ -1,11 +1,14 @@
 import { Check, ChevronDown, Plus, Settings2, Users } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Divider, GlassSurface, PressableScale, Sheet, Text, useTheme } from '@/design-system';
 import { useActiveProfile } from '@/hooks/useProfiles';
 import type { Profile, ProfileRelation } from '@/interfaces';
 import { initials } from '@/utils/people';
+
+/** Sheet close animation (Sheet uses 220 ms) plus a frame. */
+const SHEET_CLOSE_MS = 260;
 
 export const RELATION_LABELS: Record<ProfileRelation, string> = {
   self: 'You',
@@ -56,7 +59,8 @@ export function PersonSwitcher({ profiles, active, onChange, onManage }: PersonS
   const [open, setOpen] = useState(false);
   const pick = (profileId: string | null) => {
     setOpen(false);
-    onChange(profileId);
+    // Switch once the sheet is away: redrawing a long list can stall its close.
+    if (profileId !== (active?.id ?? null)) setTimeout(() => onChange(profileId), SHEET_CLOSE_MS);
   };
 
   return (
@@ -173,12 +177,23 @@ export function OwnerPicker({
   label = 'Whose is this?',
 }: OwnerPickerProps) {
   const { colors } = useTheme();
+  const scrollRef = useRef<ScrollView>(null);
+  const [offsets, setOffsets] = useState<Record<string, number>>({});
+  const selectedOffset = offsets[value];
+
+  // Keep the chosen person in view, e.g. after the printed name picked them.
+  useEffect(() => {
+    if (selectedOffset == null) return;
+    scrollRef.current?.scrollTo({ x: Math.max(0, selectedOffset - 24), animated: true });
+  }, [selectedOffset]);
+
   return (
     <View style={styles.picker}>
       <Text variant="caption" color="inkMuted">
         {label}
       </Text>
       <ScrollView
+        ref={scrollRef}
         horizontal
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -194,6 +209,12 @@ export function OwnerPicker({
               accessibilityLabel={profile.name}
               scaleTo={0.95}
               onPress={() => onChange(profile.id)}
+              onLayout={(event) => {
+                const { x } = event.nativeEvent.layout;
+                setOffsets((current) =>
+                  current[profile.id] === x ? current : { ...current, [profile.id]: x },
+                );
+              }}
               style={[
                 styles.owner,
                 {

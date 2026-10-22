@@ -25,6 +25,7 @@ export function sameName(a: string | null | undefined, b: string | null | undefi
   const left = nameTokens(a);
   const right = nameTokens(b);
   if (left.length === 0 || right.length === 0) return false;
+  if (left.join(' ') === right.join(' ')) return true;
   const [short, long] = left.length <= right.length ? [left, right] : [right, left];
   const shared = short.some((word) => word.length > 1 && long.includes(word));
   return shared && short.every((word) => long.some((other) => wordMatches(word, other)));
@@ -98,4 +99,9 @@ export function groupByName(items: NamedItem[]): NameGroup[] {
       items: group.items,
     }))
     .sort((a, b) => b.items.length - a.items.length);
+}
+
+/** A name with at least one full word ("J" or "A K" alone can't tell people apart). */
+export function isUsableName(name: string | null | undefined): boolean {
+  return nameTokens(name).some((word) => word.length > 1);
 }

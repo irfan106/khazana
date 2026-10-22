@@ -84,7 +84,7 @@ function PersonFields({
           setError(null);
         }}
         autoCapitalize="words"
-        maxLength={30}
+        maxLength={60}
         error={error ?? undefined}
       />
       {!isMe && (

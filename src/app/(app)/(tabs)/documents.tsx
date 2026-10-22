@@ -137,7 +137,8 @@ export default function DocumentsScreen() {
             </Animated.View>
           )}
 
-          <View style={styles.grid}>
+          {/* A new person means a new grid: tiles never animate across a switch. */}
+          <View key={people.activeId ?? 'everyone'} style={styles.grid}>
             {visible.map((document: DocumentRecord, index) => (
               <Animated.View
                 key={document.id}

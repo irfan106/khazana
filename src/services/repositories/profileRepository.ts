@@ -22,9 +22,17 @@ export const PROFILE_COLORS = [
   '#8A7B6B',
 ];
 
-const MAX_NAME = 30;
+const MAX_NAME = 60;
 
 export type ProfileEntity = 'card' | 'document' | 'account' | 'login';
+
+/** One person's share of a "sort by name": an existing person or a new one, and their items. */
+export interface SortGroup {
+  profileId?: string;
+  /** Creates this person when no profileId is given. */
+  newName?: string;
+  items: { entity: ProfileEntity; ids: string[] }[];
+}
 
 const TABLES = {
   card: cards,
@@ -63,6 +71,36 @@ export function createProfileRepository(db: AppDatabase) {
       .run();
   }
 
+  function create(input: NewProfileInput): Profile {
+    ensureMe();
+    const timestamp = nowIso();
+    const top = db
+      .select({ value: max(profiles.sortOrder) })
+      .from(profiles)
+      .get();
+    const count = db.select({ id: profiles.id }).from(profiles).all().length;
+    const id = newId();
+    db.insert(profiles)
+      .values({
+        id,
+        name: requireName(input.name),
+        relation: input.relation === 'self' ? 'other' : input.relation,
+        color: input.color ?? PROFILE_COLORS[(count - 1) % PROFILE_COLORS.length]!,
+        sortOrder: (top?.value ?? 0) + 1,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      })
+      .run();
+    return get(id);
+  }
+
+  function assign(entity: ProfileEntity, ids: string[], profileId: string): void {
+    if (ids.length === 0) return;
+    get(profileId);
+    const table = TABLES[entity];
+    db.update(table).set({ profileId, updatedAt: nowIso() }).where(inArray(table.id, ids)).run();
+  }
+
   return {
     /** "Me" first, then everyone in the order they were added. */
     list(): Profile[] {
@@ -72,28 +110,7 @@ export function createProfileRepository(db: AppDatabase) {
 
     get,
 
-    create(input: NewProfileInput): Profile {
-      ensureMe();
-      const timestamp = nowIso();
-      const top = db
-        .select({ value: max(profiles.sortOrder) })
-        .from(profiles)
-        .get();
-      const count = db.select({ id: profiles.id }).from(profiles).all().length;
-      const id = newId();
-      db.insert(profiles)
-        .values({
-          id,
-          name: requireName(input.name),
-          relation: input.relation === 'self' ? 'other' : input.relation,
-          color: input.color ?? PROFILE_COLORS[(count - 1) % PROFILE_COLORS.length]!,
-          sortOrder: (top?.value ?? 0) + 1,
-          createdAt: timestamp,
-          updatedAt: timestamp,
-        })
-        .run();
-      return get(id);
-    },
+    create,
 
     update(id: string, patch: ProfileUpdate): Profile {
       const current = get(id);
@@ -121,12 +138,26 @@ export function createProfileRepository(db: AppDatabase) {
       });
     },
 
-    /** Gives items to a person in one go (used when sorting existing items by name). */
-    assign(entity: ProfileEntity, ids: string[], profileId: string): void {
-      if (ids.length === 0) return;
-      get(profileId);
-      const table = TABLES[entity];
-      db.update(table).set({ profileId, updatedAt: nowIso() }).where(inArray(table.id, ids)).run();
+    /** Gives items to a person in one go. */
+    assign,
+
+    /**
+     * Creates the new people and moves everyone's items in one transaction:
+     * if anything fails, nothing changes. Returns how many items moved.
+     */
+    sort(groups: SortGroup[]): number {
+      let moved = 0;
+      db.transaction(() => {
+        for (const group of groups) {
+          const profileId =
+            group.profileId ?? create({ name: group.newName ?? '', relation: 'other' }).id;
+          for (const { entity, ids } of group.items) {
+            assign(entity, ids, profileId);
+            moved += ids.length;
+          }
+        }
+      });
+      return moved;
     },
   };
 }

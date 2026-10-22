@@ -22,7 +22,13 @@ import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
 import { useProfileMutations, useProfiles } from '@/hooks/useProfiles';
 import { ME_PROFILE_ID } from '@/interfaces';
-import { groupByName, type NamedItem, type NameGroup, profileForName } from '@/utils/people';
+import {
+  groupByName,
+  type NamedItem,
+  type NameGroup,
+  isUsableName,
+  profileForName,
+} from '@/utils/people';
 
 /** Where a name group goes: an existing person, a new person, or nowhere. */
 type Target = { kind: 'profile'; id: string } | { kind: 'new' } | { kind: 'skip' };
@@ -38,7 +44,7 @@ export default function SortByNameScreen() {
   const { data: cards = [] } = useCards();
   const { data: documents = [] } = useDocuments();
   const { data: accounts = [] } = useAccounts();
-  const { create, assign } = useProfileMutations();
+  const { sort } = useProfileMutations();
   const [targets, setTargets] = useState<Record<string, Target>>({});
   const [saving, setSaving] = useState(false);
 
@@ -76,7 +82,9 @@ export default function SortByNameScreen() {
   // until you say which one is you.
   const suggested = (group: NameGroup): Target => {
     const match = profileForName(group.name, profiles);
-    return match ? { kind: 'profile', id: match.id } : { kind: 'new' };
+    if (match) return { kind: 'profile', id: match.id };
+    // A bare initial is too vague to make a person from.
+    return isUsableName(group.name) ? { kind: 'new' } : { kind: 'skip' };
   };
   // Groups are keyed by their first item: two people can share a printed name.
   const keyOf = (group: NameGroup) => `${group.items[0]!.entity}:${group.items[0]!.id}`;
@@ -91,25 +99,26 @@ export default function SortByNameScreen() {
   const apply = async () => {
     setSaving(true);
     try {
-      const moves: { entity: NamedItem['entity']; ids: string[]; profileId: string }[] = [];
-      for (const group of groups) {
+      const plan = groups.flatMap((group) => {
         const target = targetOf(group);
-        if (target.kind === 'skip') continue;
-        const profileId =
-          target.kind === 'new'
-            ? (await create.mutateAsync({ name: group.name, relation: 'other' })).id
-            : target.id;
-        if (profileId === ME_PROFILE_ID) continue;
-        for (const entity of ['card', 'document', 'account'] as const) {
-          const ids = group.items.filter((item) => item.entity === entity).map((item) => item.id);
-          if (ids.length > 0) moves.push({ entity, ids, profileId });
-        }
-      }
-      await assign.mutateAsync(moves);
-      toast.show({ message: `${itemCount} items sorted`, tone: 'success' });
+        if (target.kind === 'skip') return [];
+        if (target.kind === 'profile' && target.id === ME_PROFILE_ID) return [];
+        const items = (['card', 'document', 'account'] as const).map((entity) => ({
+          entity,
+          ids: group.items.filter((item) => item.entity === entity).map((item) => item.id),
+        }));
+        return [
+          target.kind === 'new' ? { newName: group.name, items } : { profileId: target.id, items },
+        ];
+      });
+      const moved = await sort.mutateAsync(plan);
+      toast.show({ message: `${moved} items sorted`, tone: 'success' });
       router.back();
-    } catch {
-      toast.show({ message: "Couldn't sort them. Try again.", tone: 'error' });
+    } catch (error) {
+      toast.show({
+        message: error instanceof Error ? error.message : "Couldn't sort them. Try again.",
+        tone: 'error',
+      });
     } finally {
       setSaving(false);
     }

@@ -1,6 +1,13 @@
 import type { Profile } from '@/interfaces';
 
-import { displayName, groupByName, initials, profileForName, sameName } from '../people';
+import {
+  displayName,
+  groupByName,
+  initials,
+  isUsableName,
+  profileForName,
+  sameName,
+} from '../people';
 
 describe('sameName', () => {
   it('matches the same person written differently', () => {
@@ -14,6 +21,8 @@ describe('sameName', () => {
     expect(sameName('A Kumar', 'R Kumar')).toBe(false);
     expect(sameName('A K', 'Arun Kumar')).toBe(false);
     expect(sameName('', 'Priya')).toBe(false);
+    // Identical initials are the same printed name, even if vague.
+    expect(sameName('J', 'j')).toBe(true);
   });
 });
 
@@ -48,5 +57,14 @@ describe('groupByName', () => {
       ['Priya S Nair', ['c1', 'd2', 'c2']],
       ['Mohammed Irfan', ['d1']],
     ]);
+  });
+});
+
+describe('isUsableName', () => {
+  it('needs at least one full word', () => {
+    expect(isUsableName('Priya Nair')).toBe(true);
+    expect(isUsableName('J')).toBe(false);
+    expect(isUsableName('A K')).toBe(false);
+    expect(isUsableName(null)).toBe(false);
   });
 });

@@ -509,3 +509,31 @@ describe('profile repository', () => {
     expect(people.list()).toHaveLength(1);
   });
 });
+
+describe('sort by name', () => {
+  it('creates people and moves items together, or changes nothing', () => {
+    const people = createProfileRepository(testDb.db);
+    const cards = createCardRepository(testDb.db);
+    const card = cards.create(sampleCard);
+    const other = cards.create({ ...sampleCard, holderName: 'Ananya' });
+
+    expect(() =>
+      people.sort([
+        { newName: 'Priya', items: [{ entity: 'card', ids: [card.id] }] },
+        { newName: ' ', items: [{ entity: 'card', ids: [other.id] }] },
+      ]),
+    ).toThrow();
+    expect(people.list()).toHaveLength(1);
+    expect(cards.get(card.id)?.profileId).toBe('me');
+
+    const longName = 'Ananya Venkataraman Krishnamurthy';
+    expect(
+      people.sort([
+        { newName: longName, items: [{ entity: 'card', ids: [other.id] }] },
+        { profileId: 'me', items: [{ entity: 'card', ids: [card.id] }] },
+      ]),
+    ).toBe(2);
+    expect(people.list().map((person) => person.name)).toEqual(['Me', longName]);
+    expect(cards.get(other.id)?.profileId).not.toBe('me');
+  });
+});

@@ -24,7 +24,7 @@ import { useDocuments } from '@/hooks/useDocuments';
 import { useLogins } from '@/hooks/useLogins';
 import { useProfileMutations, useProfiles } from '@/hooks/useProfiles';
 import { ME_PROFILE_ID, type Profile } from '@/interfaces';
-import { groupByName } from '@/utils/people';
+import { groupByName, isUsableName } from '@/utils/people';
 
 /** The people whose things are kept here, and a way to sort existing items to them. */
 export default function FamilyScreen() {
@@ -61,7 +61,8 @@ export default function FamilyScreen() {
         title: '',
         holderName: item.holderName,
       })),
-    ).length;
+      // Bare initials ("J") can't become a person, so they don't count.
+    ).filter((group) => isUsableName(group.name)).length;
   }, [cards, documents, accounts]);
 
   const person = editing && editing !== 'new' ? editing : undefined;

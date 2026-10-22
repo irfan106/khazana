@@ -7,7 +7,7 @@ import {
   type Profile,
   type ProfileUpdate,
 } from '@/interfaces';
-import { type ProfileEntity, repositories } from '@/services/repositories';
+import { repositories, type SortGroup } from '@/services/repositories';
 import { useSessionStore } from '@/stores/sessionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
@@ -77,12 +77,10 @@ export function useProfileMutations() {
     mutationFn: async (id: string) => repositories().profiles.remove(id),
     onSuccess: invalidate,
   });
-  const assign = useMutation({
-    mutationFn: async (moves: { entity: ProfileEntity; ids: string[]; profileId: string }[]) => {
-      const repo = repositories().profiles;
-      for (const move of moves) repo.assign(move.entity, move.ids, move.profileId);
-    },
+  /** Sort by name: new people and moves happen together or not at all. */
+  const sort = useMutation({
+    mutationFn: async (groups: SortGroup[]) => repositories().profiles.sort(groups),
     onSuccess: invalidate,
   });
-  return { create, update, remove, assign };
+  return { create, update, remove, sort };
 }
