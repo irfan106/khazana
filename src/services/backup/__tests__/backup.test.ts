@@ -24,6 +24,7 @@ import { createDocumentRepository } from '@/services/repositories/documentReposi
 import { createLoginRepository } from '@/services/repositories/loginRepository';
 import { createReminderRepository } from '@/services/repositories/reminderRepository';
 import { createTagRepository } from '@/services/repositories/tagRepository';
+import { createTidyRepository } from '@/services/repositories/tidyRepository';
 
 import { createTestDatabase } from '../../../../jest/testDatabase';
 
@@ -366,6 +367,21 @@ describe('backup bundle v5', () => {
       pan.id,
     ]);
     expect(createRenewalCheckRepository(target.db).list(passport.id)).toHaveLength(1);
+    source.close();
+    target.close();
+  });
+});
+
+describe('backup bundle v6', () => {
+  it('round-trips ignored tidy-up suggestions', async () => {
+    const source = createTestDatabase();
+    const target = createTestDatabase();
+    createTidyRepository(source.db).ignore('no-scan:d1');
+    const bundle = parseBundle(
+      JSON.parse(JSON.stringify(await collectBundle(source.db, memoryIO()))),
+    );
+    applyBundle(target.db, bundle!, 'merge', memoryIO());
+    expect([...createTidyRepository(target.db).ignored()]).toEqual(['no-scan:d1']);
     source.close();
     target.close();
   });

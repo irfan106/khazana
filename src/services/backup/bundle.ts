@@ -14,14 +14,16 @@ import {
   reminders,
   renewalChecks,
   tags,
+  tidyDismissals,
 } from '../db/schema';
 import type { AppDatabase } from '../db/types';
 
 /** Bump when the bundle shape changes; `parseBundle` must keep reading older versions. */
-export const BUNDLE_SCHEMA_VERSION = 5;
+export const BUNDLE_SCHEMA_VERSION = 6;
 
 // v2: bank accounts, card PIN + linked account. v3: logins. v4: benefits, spend
 // targets, card renewal month + helpline. v5: document bundles, renewal checks.
+// v6: ignored tidy-up suggestions.
 
 const iso = z.string().min(1);
 const nullableText = z.string().nullable();
@@ -160,6 +162,11 @@ const renewalCheckSchema = z.object({
   doneAt: iso,
 });
 
+const tidyDismissalSchema = z.object({
+  key: z.string().min(1).max(4000),
+  dismissedAt: iso,
+});
+
 const documentSchema = z.object({
   id: z.string().min(1),
   type: z.enum([
@@ -233,6 +240,7 @@ export const bundleSchema = z.object({
     z.literal(2),
     z.literal(3),
     z.literal(4),
+    z.literal(5),
     z.literal(BUNDLE_SCHEMA_VERSION),
   ]),
   exportedAt: iso,
@@ -243,6 +251,7 @@ export const bundleSchema = z.object({
   docBundles: z.array(docBundleSchema).default([]),
   docBundleItems: z.array(docBundleItemSchema).default([]),
   renewalChecks: z.array(renewalCheckSchema).default([]),
+  tidyDismissals: z.array(tidyDismissalSchema).default([]),
   cards: z.array(cardSchema),
   documents: z.array(documentSchema),
   files: z.array(fileSchema),
@@ -301,6 +310,7 @@ export async function collectBundle(
     docBundles: db.select().from(documentBundles).all(),
     docBundleItems: db.select().from(documentBundleItems).all(),
     renewalChecks: db.select().from(renewalChecks).all(),
+    tidyDismissals: db.select().from(tidyDismissals).all(),
     cards: db.select().from(cards).all(),
     documents: db.select().from(documents).all(),
     files,
@@ -356,6 +366,7 @@ export function applyBundle(
       tx.delete(documentBundleItems).run();
       tx.delete(documentBundles).run();
       tx.delete(renewalChecks).run();
+      tx.delete(tidyDismissals).run();
     }
 
     const existing = (rows: { id: string }[]) => new Set(rows.map((row) => row.id));
@@ -431,6 +442,11 @@ export function applyBundle(
     for (const check of bundle.renewalChecks) {
       if (!newDocumentIds.has(check.documentId)) continue;
       tx.insert(renewalChecks).values(check).onConflictDoNothing().run();
+    }
+
+    // Keys only name ids; ones for items not in this vault are harmless.
+    for (const dismissal of bundle.tidyDismissals) {
+      tx.insert(tidyDismissals).values(dismissal).onConflictDoNothing().run();
     }
 
     for (const file of bundle.files) {

@@ -40,6 +40,7 @@ export default function AppLayout() {
       <Stack.Screen name="logins/[id]/edit" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="search" options={{ animation: 'fade_from_bottom' }} />
       <Stack.Screen name="reminders" options={{ animation: 'slide_from_right' }} />
+      <Stack.Screen name="tidy" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="settings/backup" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen name="settings/change-pin" options={{ animation: 'slide_from_right' }} />
       <Stack.Screen

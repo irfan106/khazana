@@ -7,6 +7,7 @@ import Animated from 'react-native-reanimated';
 import { AccountList } from '@/components/accounts';
 import { EmptyState, TAB_BAR_CLEARANCE } from '@/components/common';
 import { LoginList } from '@/components/logins';
+import { TidyBanner } from '@/components/tidy';
 import {
   AttentionList,
   BenefitChips,
@@ -23,6 +24,7 @@ import { useBenefits } from '@/hooks/useBenefits';
 import { useCards } from '@/hooks/useCards';
 import { useDocuments } from '@/hooks/useDocuments';
 import { useLoginHealth, useLogins } from '@/hooks/useLogins';
+import { useTidySuggestions } from '@/hooks/useTidyUp';
 import type { DocumentType } from '@/interfaces';
 import { type AttentionItem, attentionItems, EXPIRY_WINDOW_DAYS } from '@/utils/attention';
 import { categoriesWithBenefits } from '@/utils/benefits';
@@ -54,6 +56,7 @@ export default function HomeScreen() {
   const [title] = useState(() => greeting());
   const [now] = useState(() => new Date());
   const [showAllAttention, setShowAllAttention] = useState(false);
+  const { suggestions: tidy } = useTidySuggestions();
 
   const totalLimit = cards.reduce((sum, card) => sum + (card.creditLimit ?? 0), 0);
   const totalUsed = cards.reduce((sum, card) => sum + (card.outstanding ?? 0), 0);
@@ -245,8 +248,14 @@ export default function HomeScreen() {
             </Animated.View>
           )}
 
-          {documentTypes.length > 0 && (
+          {tidy.length > 0 && (
             <Animated.View entering={enter(7)}>
+              <TidyBanner count={tidy.length} onPress={() => router.push('/tidy')} />
+            </Animated.View>
+          )}
+
+          {documentTypes.length > 0 && (
+            <Animated.View entering={enter(8)}>
               <HomeSection title="Documents" onSeeAll={() => router.navigate('/documents')}>
                 <DocumentTypeTiles types={documentTypes} onOpen={openDocumentType} />
               </HomeSection>

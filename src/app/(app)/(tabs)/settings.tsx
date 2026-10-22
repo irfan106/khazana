@@ -15,6 +15,7 @@ import {
   ScanFace,
   ShieldCheck,
   Smartphone,
+  Sparkles,
   Timer,
   Trash2,
   Vibrate,
@@ -51,6 +52,7 @@ import {
   useToast,
 } from '@/design-system';
 import { useCardLookMatches } from '@/hooks/useCards';
+import { useTidySuggestions } from '@/hooks/useTidyUp';
 import { useNotificationPermission } from '@/hooks/useReminders';
 import { useVault } from '@/hooks/useVault';
 import type { BiometricCapability } from '@/services/auth';
@@ -98,6 +100,7 @@ export default function SettingsScreen() {
   const { colors } = useTheme();
   const toast = useToast();
   const lookMatches = useCardLookMatches();
+  const { suggestions: tidy } = useTidySuggestions();
   const vault = useVault();
   const settings = useSettingsStore();
   const notificationPermission = useNotificationPermission();
@@ -303,6 +306,18 @@ export default function SettingsScreen() {
       </SettingsSection>
 
       <SettingsSection title="Data" index={5}>
+        <SettingsRow
+          icon={Sparkles}
+          label="Tidy up"
+          hint={
+            tidy.length > 0
+              ? 'Duplicates, old cards and documents without scans.'
+              : 'Nothing to tidy right now.'
+          }
+          value={tidy.length > 0 ? String(tidy.length) : undefined}
+          onPress={() => router.push('/tidy')}
+        />
+        <SettingsDivider />
         <SettingsRow
           icon={Archive}
           label="Backup & restore"

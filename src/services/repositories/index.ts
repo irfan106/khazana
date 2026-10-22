@@ -7,6 +7,7 @@ import { createDocumentRepository } from './documentRepository';
 import { createLoginRepository } from './loginRepository';
 import { createReminderRepository } from './reminderRepository';
 import { createTagRepository } from './tagRepository';
+import { createTidyRepository } from './tidyRepository';
 
 export * from './accountRepository';
 export * from './benefitRepository';
@@ -17,6 +18,7 @@ export * from './loginRepository';
 export * from './reminderRepository';
 export { NotFoundError } from './shared';
 export * from './tagRepository';
+export * from './tidyRepository';
 
 /** Repositories bound to the open vault database. Throws while locked. */
 export function repositories() {
@@ -32,5 +34,6 @@ export function repositories() {
     logins: createLoginRepository(db),
     reminders: createReminderRepository(db),
     tags: createTagRepository(db),
+    tidy: createTidyRepository(db),
   };
 }

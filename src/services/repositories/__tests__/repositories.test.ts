@@ -16,6 +16,7 @@ import { createDocumentRepository } from '@/services/repositories/documentReposi
 import { createLoginRepository } from '@/services/repositories/loginRepository';
 import { createReminderRepository } from '@/services/repositories/reminderRepository';
 import { createTagRepository } from '@/services/repositories/tagRepository';
+import { createTidyRepository } from '@/services/repositories/tidyRepository';
 
 import { createTestDatabase } from '../../../../jest/testDatabase';
 
@@ -453,5 +454,19 @@ describe('bundle and renewal check repositories', () => {
     expect(checks.list(passport.id)).toHaveLength(1);
     docs.update(passport.id, { expiresOn: '2037-01-01' });
     expect(checks.list(passport.id)).toHaveLength(0);
+  });
+});
+
+describe('tidy repository', () => {
+  it('remembers ignored suggestions once and forgets them on request', () => {
+    const tidy = createTidyRepository(testDb.db);
+    tidy.ignore('no-scan:d1');
+    tidy.ignore('no-scan:d1');
+    tidy.ignore('dup-card:c1,c2');
+    expect([...tidy.ignored()].sort()).toEqual(['dup-card:c1,c2', 'no-scan:d1']);
+    tidy.unignore('no-scan:d1');
+    expect([...tidy.ignored()]).toEqual(['dup-card:c1,c2']);
+    tidy.reset();
+    expect(tidy.ignored().size).toBe(0);
   });
 });
