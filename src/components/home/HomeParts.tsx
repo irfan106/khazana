@@ -6,7 +6,7 @@ import {
   type LucideIcon,
 } from 'lucide-react-native';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { BenefitIcon, CardFace, themeOf, toFaceData } from '@/components/cards';
@@ -190,16 +190,20 @@ export function CardsRow({
   cards: CardSummary[];
   onOpen: (card: CardSummary) => void;
 }) {
+  // Virtualised: the cards past the screen edge are drawn as you scroll to them.
   return (
-    <ScrollView
+    <FlatList
       horizontal
+      data={cards}
+      keyExtractor={(card) => card.id}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.cardsRow}
       style={styles.bleed}
-    >
-      {cards.map((card) => (
+      initialNumToRender={3}
+      maxToRenderPerBatch={3}
+      windowSize={3}
+      renderItem={({ item: card }) => (
         <PressableScale
-          key={card.id}
           accessibilityRole="button"
           accessibilityLabel={`${card.nickname || card.issuer}, ending ${card.last4}`}
           onPress={() => onOpen(card)}
@@ -207,8 +211,8 @@ export function CardsRow({
         >
           <CardFace data={toFaceData(card)} theme={themeOf(card)} width={MINI_CARD} />
         </PressableScale>
-      ))}
-    </ScrollView>
+      )}
+    />
   );
 }
 

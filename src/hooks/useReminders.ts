@@ -81,6 +81,8 @@ export function useNotificationPermission() {
  * Keeps OS notifications in step with the vault: runs after unlock and whenever
  * cards, documents, spend targets or reminder settings change. Mount once inside the app group.
  */
+const REMINDER_SYNC_DELAY_MS = 1500;
+
 export function useReminderSync(): void {
   const queryClient = useQueryClient();
   const { data: cards } = useCards();
@@ -91,12 +93,17 @@ export function useReminderSync(): void {
 
   useEffect(() => {
     if (!cards || !documents || !milestones) return;
-    const { preferences: current, enabled } = currentPreferences();
-    syncReminders(current, enabled)
-      .then(() => queryClient.invalidateQueries({ queryKey: reminderKeys.all }))
-      .catch(() => {
-        // Scheduling is best effort; the next change or unlock retries.
-      });
+    // Rescheduling touches every reminder; wait until the screen has settled, and
+    // fold a burst of edits into one sync.
+    const timer = setTimeout(() => {
+      const { preferences: current, enabled } = currentPreferences();
+      syncReminders(current, enabled)
+        .then(() => queryClient.invalidateQueries({ queryKey: reminderKeys.all }))
+        .catch(() => {
+          // Scheduling is best effort; the next change or unlock retries.
+        });
+    }, REMINDER_SYNC_DELAY_MS);
+    return () => clearTimeout(timer);
   }, [cards, documents, milestones, key, queryClient]);
 }
 

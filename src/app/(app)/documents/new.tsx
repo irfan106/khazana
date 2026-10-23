@@ -3,10 +3,11 @@ import { ChevronLeft, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FormSkeleton } from '@/components/common';
 
 import { DocumentForm, DocumentTypePicker } from '@/components/documents';
 import { DOCUMENT_TYPES } from '@/constants/documentTypes';
-import { IconButton, Screen, SCREEN_GUTTER, Text, useToast } from '@/design-system';
+import { IconButton, Screen, SCREEN_GUTTER, Text, useToast, Deferred } from '@/design-system';
 import { isFileTooLarge, useDocumentMutations } from '@/hooks/useDocuments';
 import { useActiveProfile } from '@/hooks/useProfiles';
 import type { DocumentType } from '@/interfaces';
@@ -39,27 +40,29 @@ export default function NewDocumentScreen() {
       </View>
 
       {type ? (
-        <DocumentForm
-          key={type}
-          initialValues={emptyDocumentForm(type, defaultOwnerId)}
-          submitLabel="Save document"
-          onSubmit={async ({ values, attachments }) => {
-            try {
-              await create.mutateAsync({ input: toNewDocumentInput(values), attachments });
-              toast.show({ message: 'Document saved', tone: 'success' });
-              router.back();
-              return true;
-            } catch (error) {
-              toast.show({
-                message: isFileTooLarge(error)
-                  ? 'That file is over 25 MB. Try a smaller one.'
-                  : "Couldn't save this document. Try again.",
-                tone: 'error',
-              });
-              return false;
-            }
-          }}
-        />
+        <Deferred fallback={<FormSkeleton hero rows={4} />}>
+          <DocumentForm
+            key={type}
+            initialValues={emptyDocumentForm(type, defaultOwnerId)}
+            submitLabel="Save document"
+            onSubmit={async ({ values, attachments }) => {
+              try {
+                await create.mutateAsync({ input: toNewDocumentInput(values), attachments });
+                toast.show({ message: 'Document saved', tone: 'success' });
+                router.back();
+                return true;
+              } catch (error) {
+                toast.show({
+                  message: isFileTooLarge(error)
+                    ? 'That file is over 25 MB. Try a smaller one.'
+                    : "Couldn't save this document. Try again.",
+                  tone: 'error',
+                });
+                return false;
+              }
+            }}
+          />
+        </Deferred>
       ) : (
         <ScrollView
           showsVerticalScrollIndicator={false}

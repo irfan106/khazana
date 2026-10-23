@@ -1,8 +1,11 @@
 import { Stack } from 'expo-router';
 
 import { useReminderSync } from '@/hooks/useReminders';
+import { useVaultPrime } from '@/hooks/useVaultPrime';
 
 export default function AppLayout() {
+  // First: screens below render with their data already in place.
+  useVaultPrime();
   useReminderSync();
 
   return (

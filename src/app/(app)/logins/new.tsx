@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { X } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
+import { FormSkeleton } from '@/components/common';
 
 import { LoginForm } from '@/components/logins';
-import { IconButton, Screen, SCREEN_GUTTER, Text, useToast } from '@/design-system';
+import { IconButton, Screen, SCREEN_GUTTER, Text, useToast, Deferred } from '@/design-system';
 import { useLoginMutations } from '@/hooks/useLogins';
 import { useScreenProtection } from '@/hooks/useScreenProtection';
 import { useActiveProfile } from '@/hooks/useProfiles';
@@ -23,19 +24,21 @@ export default function NewLoginScreen() {
         <Text variant="headline">Add password</Text>
         <View style={styles.spacer} />
       </View>
-      <LoginForm
-        initialValues={emptyLoginForm(defaultOwnerId)}
-        submitLabel="Save password"
-        onSubmit={async (values) => {
-          try {
-            await create.mutateAsync(toLoginInput(values));
-            toast.show({ message: 'Password saved', tone: 'success' });
-            router.back();
-          } catch {
-            toast.show({ message: "Couldn't save this password. Try again.", tone: 'error' });
-          }
-        }}
-      />
+      <Deferred fallback={<FormSkeleton rows={5} />}>
+        <LoginForm
+          initialValues={emptyLoginForm(defaultOwnerId)}
+          submitLabel="Save password"
+          onSubmit={async (values) => {
+            try {
+              await create.mutateAsync(toLoginInput(values));
+              toast.show({ message: 'Password saved', tone: 'success' });
+              router.back();
+            } catch {
+              toast.show({ message: "Couldn't save this password. Try again.", tone: 'error' });
+            }
+          }}
+        />
+      </Deferred>
     </Screen>
   );
 }

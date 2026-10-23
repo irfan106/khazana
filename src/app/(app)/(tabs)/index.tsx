@@ -19,7 +19,15 @@ import {
   SummaryPanel,
 } from '@/components/home';
 import { DOCUMENT_TYPE_ORDER } from '@/constants/documentTypes';
-import { GlassSurface, IconButton, riseIn, Screen, Text } from '@/design-system';
+import {
+  GlassSurface,
+  IconButton,
+  riseIn,
+  Screen,
+  Skeleton,
+  Text,
+  useAfterFirstFrame,
+} from '@/design-system';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useBenefits } from '@/hooks/useBenefits';
 import { useCards } from '@/hooks/useCards';
@@ -49,17 +57,29 @@ const LOGINS_ON_HOME = 3;
 const enter = (index: number) => riseIn(index, { stagger: 70 });
 
 export default function HomeScreen() {
-  const { data: allCards = [] } = useCards();
-  const { data: allDocuments = [] } = useDocuments();
-  const { data: allAccounts = [] } = useAccounts();
+  const cardsQuery = useCards();
+  const documentsQuery = useDocuments();
+  const accountsQuery = useAccounts();
+  const loginsQuery = useLogins();
   const { data: benefits = [] } = useBenefits();
-  const { data: allLogins = [] } = useLogins();
+  const allCards = useMemo(() => cardsQuery.data ?? [], [cardsQuery.data]);
+  const allDocuments = useMemo(() => documentsQuery.data ?? [], [documentsQuery.data]);
+  const allAccounts = useMemo(() => accountsQuery.data ?? [], [accountsQuery.data]);
+  const allLogins = useMemo(() => loginsQuery.data ?? [], [loginsQuery.data]);
+  // Until every list is in, Home shows a skeleton — never a false "empty vault".
+  const loaded =
+    cardsQuery.data !== undefined &&
+    documentsQuery.data !== undefined &&
+    accountsQuery.data !== undefined &&
+    loginsQuery.data !== undefined;
+  const ready = useAfterFirstFrame();
   const people = useActiveProfile();
   // With someone picked, every section shows only their things.
-  const cards = useMemo(() => people.filter(allCards), [people, allCards]);
-  const documents = useMemo(() => people.filter(allDocuments), [people, allDocuments]);
-  const accounts = useMemo(() => people.filter(allAccounts), [people, allAccounts]);
-  const logins = useMemo(() => people.filter(allLogins), [people, allLogins]);
+  const forPerson = people.filter;
+  const cards = useMemo(() => forPerson(allCards), [forPerson, allCards]);
+  const documents = useMemo(() => forPerson(allDocuments), [forPerson, allDocuments]);
+  const accounts = useMemo(() => forPerson(allAccounts), [forPerson, allAccounts]);
+  const logins = useMemo(() => forPerson(allLogins), [forPerson, allLogins]);
   const { data: loginHealth = {} } = useLoginHealth();
   const [title] = useState(() => greeting());
   const [now] = useState(() => new Date());
@@ -156,7 +176,9 @@ export default function HomeScreen() {
         </Animated.View>
       )}
 
-      {isEmpty ? (
+      {!loaded ? (
+        <HomeSkeleton />
+      ) : isEmpty ? (
         <Animated.View entering={enter(1)}>
           <GlassSurface style={styles.emptyPanel}>
             <EmptyState
@@ -202,98 +224,105 @@ export default function HomeScreen() {
             <RoundAction icon={Search} label="Search" onPress={() => router.push('/search')} />
           </Animated.View>
 
-          {homeCards.length > 0 && (
-            <Animated.View entering={enter(3)}>
-              <HomeSection title="Your cards" onSeeAll={() => router.navigate('/cards')}>
-                <CardsRow cards={homeCards} onOpen={(card) => openCard(card.id)} />
-              </HomeSection>
-            </Animated.View>
-          )}
+          {/* Everything below the summary mounts a frame later, so Home appears at once. */}
+          {ready ? (
+            <>
+              {homeCards.length > 0 && (
+                <Animated.View entering={enter(3)}>
+                  <HomeSection title="Your cards" onSeeAll={() => router.navigate('/cards')}>
+                    <CardsRow cards={homeCards} onOpen={(card) => openCard(card.id)} />
+                  </HomeSection>
+                </Animated.View>
+              )}
 
-          {benefitCategories.length > 0 && (
-            <Animated.View entering={enter(4)}>
-              <HomeSection title="Which card?" onSeeAll={() => router.push('/best-card')}>
-                <BenefitChips
-                  categories={benefitCategories}
-                  onOpen={(category) =>
-                    router.push({ pathname: '/best-card', params: { category } })
-                  }
-                />
-              </HomeSection>
-            </Animated.View>
-          )}
+              {benefitCategories.length > 0 && (
+                <Animated.View entering={enter(4)}>
+                  <HomeSection title="Which card?" onSeeAll={() => router.push('/best-card')}>
+                    <BenefitChips
+                      categories={benefitCategories}
+                      onOpen={(category) =>
+                        router.push({ pathname: '/best-card', params: { category } })
+                      }
+                    />
+                  </HomeSection>
+                </Animated.View>
+              )}
 
-          {accounts.length > 0 && (
-            <Animated.View entering={enter(4)}>
-              <HomeSection
-                title="Bank accounts"
-                count={accounts.length > ACCOUNTS_ON_HOME ? accounts.length : undefined}
-                onSeeAll={() => router.push('/accounts')}
-              >
-                <AccountList
-                  accounts={[...accounts]
-                    .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
-                    .slice(0, ACCOUNTS_ON_HOME)}
-                  onOpen={(account) =>
-                    router.push({ pathname: '/accounts/[id]', params: { id: account.id } })
-                  }
-                />
-              </HomeSection>
-            </Animated.View>
-          )}
+              {accounts.length > 0 && (
+                <Animated.View entering={enter(4)}>
+                  <HomeSection
+                    title="Bank accounts"
+                    count={accounts.length > ACCOUNTS_ON_HOME ? accounts.length : undefined}
+                    onSeeAll={() => router.push('/accounts')}
+                  >
+                    <AccountList
+                      accounts={[...accounts]
+                        .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
+                        .slice(0, ACCOUNTS_ON_HOME)}
+                      onOpen={(account) =>
+                        router.push({ pathname: '/accounts/[id]', params: { id: account.id } })
+                      }
+                    />
+                  </HomeSection>
+                </Animated.View>
+              )}
 
-          {logins.length > 0 && (
-            <Animated.View entering={enter(5)}>
-              <HomeSection
-                title="Passwords"
-                count={logins.length > LOGINS_ON_HOME ? logins.length : undefined}
-                onSeeAll={() => router.push('/logins')}
-              >
-                <LoginList
-                  logins={[...logins]
-                    .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
-                    .slice(0, LOGINS_ON_HOME)}
-                  health={loginHealth}
-                  onOpen={(login) =>
-                    router.push({ pathname: '/logins/[id]', params: { id: login.id } })
-                  }
-                />
-              </HomeSection>
-            </Animated.View>
-          )}
+              {logins.length > 0 && (
+                <Animated.View entering={enter(5)}>
+                  <HomeSection
+                    title="Passwords"
+                    count={logins.length > LOGINS_ON_HOME ? logins.length : undefined}
+                    onSeeAll={() => router.push('/logins')}
+                  >
+                    <LoginList
+                      logins={[...logins]
+                        .sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite))
+                        .slice(0, LOGINS_ON_HOME)}
+                      health={loginHealth}
+                      onOpen={(login) =>
+                        router.push({ pathname: '/logins/[id]', params: { id: login.id } })
+                      }
+                    />
+                  </HomeSection>
+                </Animated.View>
+              )}
 
-          {attention.length > 0 && (
-            <Animated.View entering={enter(6)}>
-              <HomeSection
-                title="Needs attention"
-                count={attention.length}
-                seeAllLabel={showAllAttention ? 'Show less' : 'See all'}
-                onSeeAll={
-                  attention.length > ATTENTION_LIMIT
-                    ? () => setShowAllAttention((all) => !all)
-                    : undefined
-                }
-              >
-                <AttentionList
-                  items={showAllAttention ? attention : attention.slice(0, ATTENTION_LIMIT)}
-                  onOpen={openAttention}
-                />
-              </HomeSection>
-            </Animated.View>
-          )}
+              {attention.length > 0 && (
+                <Animated.View entering={enter(6)}>
+                  <HomeSection
+                    title="Needs attention"
+                    count={attention.length}
+                    seeAllLabel={showAllAttention ? 'Show less' : 'See all'}
+                    onSeeAll={
+                      attention.length > ATTENTION_LIMIT
+                        ? () => setShowAllAttention((all) => !all)
+                        : undefined
+                    }
+                  >
+                    <AttentionList
+                      items={showAllAttention ? attention : attention.slice(0, ATTENTION_LIMIT)}
+                      onOpen={openAttention}
+                    />
+                  </HomeSection>
+                </Animated.View>
+              )}
 
-          {tidy.length > 0 && (
-            <Animated.View entering={enter(7)}>
-              <TidyBanner count={tidy.length} onPress={() => router.push('/tidy')} />
-            </Animated.View>
-          )}
+              {tidy.length > 0 && (
+                <Animated.View entering={enter(7)}>
+                  <TidyBanner count={tidy.length} onPress={() => router.push('/tidy')} />
+                </Animated.View>
+              )}
 
-          {documentTypes.length > 0 && (
-            <Animated.View entering={enter(8)}>
-              <HomeSection title="Documents" onSeeAll={() => router.navigate('/documents')}>
-                <DocumentTypeTiles types={documentTypes} onOpen={openDocumentType} />
-              </HomeSection>
-            </Animated.View>
+              {documentTypes.length > 0 && (
+                <Animated.View entering={enter(8)}>
+                  <HomeSection title="Documents" onSeeAll={() => router.navigate('/documents')}>
+                    <DocumentTypeTiles types={documentTypes} onOpen={openDocumentType} />
+                  </HomeSection>
+                </Animated.View>
+              )}
+            </>
+          ) : (
+            <HomeSectionsSkeleton />
           )}
         </>
       )}
@@ -302,9 +331,38 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  skeleton: { gap: 14 },
+  skeletonRow: { flexDirection: 'row', justifyContent: 'space-around' },
   content: { gap: 24, paddingTop: 8, paddingBottom: TAB_BAR_CLEARANCE },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerText: { flex: 1 },
   actions: { flexDirection: 'row', justifyContent: 'space-between' },
   emptyPanel: { paddingHorizontal: 8 },
 });
+
+/** Summary and quick actions while the lists load (only if they weren't primed). */
+function HomeSkeleton() {
+  return (
+    <View style={styles.skeleton}>
+      <Skeleton height={150} radius="lg" />
+      <View style={styles.skeletonRow}>
+        {[0, 1, 2, 3].map((key) => (
+          <Skeleton key={key} width={64} height={64} radius="pill" />
+        ))}
+      </View>
+      <HomeSectionsSkeleton />
+    </View>
+  );
+}
+
+/** Placeholder for the sections below the summary for the frame before they mount. */
+function HomeSectionsSkeleton() {
+  return (
+    <View style={styles.skeleton}>
+      <Skeleton height={14} width={110} radius="sm" />
+      <Skeleton height={120} radius="lg" />
+      <Skeleton height={14} width={90} radius="sm" />
+      <Skeleton height={76} radius="lg" />
+    </View>
+  );
+}

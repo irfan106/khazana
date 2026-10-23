@@ -51,6 +51,8 @@ import {
   type ThemePreference,
   useTheme,
   useToast,
+  Skeleton,
+  useAfterFirstFrame,
 } from '@/design-system';
 import { useCardLookMatches } from '@/hooks/useCards';
 import { useActiveProfile } from '@/hooks/useProfiles';
@@ -182,6 +184,7 @@ export default function SettingsScreen() {
   };
 
   const closePicker = () => setPicker(null);
+  const ready = useAfterFirstFrame();
 
   return (
     <Screen scroll contentStyle={styles.content} edges={['top']}>
@@ -227,166 +230,173 @@ export default function SettingsScreen() {
         />
       </SettingsSection>
 
-      <SettingsSection title="Privacy" index={2}>
-        <SettingsRow icon={ShieldCheck} label="Block screenshots">
-          <Switch
-            value={settings.blockScreenshots}
-            onValueChange={settings.setBlockScreenshots}
-            accessibilityLabel="Block screenshots"
-          />
-        </SettingsRow>
-        <SettingsDivider />
-        <SettingsRow
-          icon={ClipboardX}
-          label="Clear copied numbers"
-          value={labelOf(CLIPBOARD_OPTIONS, settings.clipboardClearSeconds)}
-          onPress={() => setPicker('clipboard')}
-        />
-        <SettingsDivider />
-        <SettingsRow icon={Bomb} label={`Erase after ${WIPE_AFTER_FAILURES} wrong PINs`}>
-          <Switch
-            value={settings.wipeAfterFailures}
-            onValueChange={settings.setWipeAfterFailures}
-            accessibilityLabel={`Erase after ${WIPE_AFTER_FAILURES} wrong PINs`}
-          />
-        </SettingsRow>
-      </SettingsSection>
+      {/* Below the fold mounts a frame later, so the tab opens at once. */}
+      {ready ? (
+        <>
+          <SettingsSection title="Privacy" index={2}>
+            <SettingsRow icon={ShieldCheck} label="Block screenshots">
+              <Switch
+                value={settings.blockScreenshots}
+                onValueChange={settings.setBlockScreenshots}
+                accessibilityLabel="Block screenshots"
+              />
+            </SettingsRow>
+            <SettingsDivider />
+            <SettingsRow
+              icon={ClipboardX}
+              label="Clear copied numbers"
+              value={labelOf(CLIPBOARD_OPTIONS, settings.clipboardClearSeconds)}
+              onPress={() => setPicker('clipboard')}
+            />
+            <SettingsDivider />
+            <SettingsRow icon={Bomb} label={`Erase after ${WIPE_AFTER_FAILURES} wrong PINs`}>
+              <Switch
+                value={settings.wipeAfterFailures}
+                onValueChange={settings.setWipeAfterFailures}
+                accessibilityLabel={`Erase after ${WIPE_AFTER_FAILURES} wrong PINs`}
+              />
+            </SettingsRow>
+          </SettingsSection>
 
-      <SettingsSection title="Reminders" index={3}>
-        <SettingsRow
-          icon={Bell}
-          label="Reminders"
-          value={remindersSummary}
-          onPress={() => setPicker('reminders')}
-        />
-      </SettingsSection>
+          <SettingsSection title="Reminders" index={3}>
+            <SettingsRow
+              icon={Bell}
+              label="Reminders"
+              value={remindersSummary}
+              onPress={() => setPicker('reminders')}
+            />
+          </SettingsSection>
 
-      <SettingsSection title="Appearance" index={4}>
-        <SettingsRow
-          icon={Palette}
-          label="Theme"
-          value={labelOf(THEME_OPTIONS, settings.themePreference)}
-          onPress={() => setPicker('theme')}
-        />
-        <SettingsDivider />
-        <SettingsRow
-          icon={CreditCard}
-          label="Default card look"
-          value={cardLook.name}
-          onPress={() => setPicker('cardLook')}
-        />
-        <SettingsDivider />
-        <SettingsRow
-          icon={Wand2}
-          label="Match card looks"
-          hint={
-            lookMatches.count > 0
-              ? 'Dress cards like the real ones — by bank and card name.'
-              : 'Every card already has its matching look.'
-          }
-          value={lookMatches.count > 0 ? `${lookMatches.count} to update` : undefined}
-          onPress={
-            lookMatches.count > 0
-              ? () =>
-                  lookMatches.apply.mutate(undefined, {
-                    onSuccess: (updated) =>
-                      toast.show({
-                        message: `Updated ${updated} card${updated === 1 ? '' : 's'}`,
-                        tone: 'success',
-                      }),
-                  })
-              : undefined
-          }
-        />
-        <SettingsDivider />
-        <SettingsRow icon={Vibrate} label="Haptics">
-          <Switch
-            value={settings.hapticsEnabled}
-            onValueChange={settings.setHapticsEnabled}
-            accessibilityLabel="Haptics"
-          />
-        </SettingsRow>
-      </SettingsSection>
+          <SettingsSection title="Appearance" index={4}>
+            <SettingsRow
+              icon={Palette}
+              label="Theme"
+              value={labelOf(THEME_OPTIONS, settings.themePreference)}
+              onPress={() => setPicker('theme')}
+            />
+            <SettingsDivider />
+            <SettingsRow
+              icon={CreditCard}
+              label="Default card look"
+              value={cardLook.name}
+              onPress={() => setPicker('cardLook')}
+            />
+            <SettingsDivider />
+            <SettingsRow
+              icon={Wand2}
+              label="Match card looks"
+              hint={
+                lookMatches.count > 0
+                  ? 'Dress cards like the real ones — by bank and card name.'
+                  : 'Every card already has its matching look.'
+              }
+              value={lookMatches.count > 0 ? `${lookMatches.count} to update` : undefined}
+              onPress={
+                lookMatches.count > 0
+                  ? () =>
+                      lookMatches.apply.mutate(undefined, {
+                        onSuccess: (updated) =>
+                          toast.show({
+                            message: `Updated ${updated} card${updated === 1 ? '' : 's'}`,
+                            tone: 'success',
+                          }),
+                      })
+                  : undefined
+              }
+            />
+            <SettingsDivider />
+            <SettingsRow icon={Vibrate} label="Haptics">
+              <Switch
+                value={settings.hapticsEnabled}
+                onValueChange={settings.setHapticsEnabled}
+                accessibilityLabel="Haptics"
+              />
+            </SettingsRow>
+          </SettingsSection>
 
-      <SettingsSection title="Data" index={5}>
-        <SettingsRow
-          icon={Users}
-          label="Family"
-          hint={
-            profiles.length > 1
-              ? profiles.map((profile) => profile.name).join(', ')
-              : "Keep your family's cards and documents too."
-          }
-          onPress={() => router.push('/family')}
-        />
-        <SettingsDivider />
-        <SettingsRow
-          icon={Sparkles}
-          label="Tidy up"
-          hint={
-            tidy.length > 0
-              ? 'Duplicates, old cards and documents without scans.'
-              : 'Nothing to tidy right now.'
-          }
-          value={tidy.length > 0 ? String(tidy.length) : undefined}
-          onPress={() => router.push('/tidy')}
-        />
-        <SettingsDivider />
-        <SettingsRow
-          icon={Archive}
-          label="Backup & restore"
-          hint={backupHint(settings.lastBackupAt)}
-          hintTone={backupStale ? 'warning' : 'inkMuted'}
-          onPress={() => router.push('/settings/backup')}
-        />
-        <SettingsDivider />
-        <SettingsRow
-          icon={Trash2}
-          tone="danger"
-          label="Erase everything"
-          onPress={() => {
-            setEraseText('');
-            setEraseOpen(true);
-          }}
-        />
-      </SettingsSection>
+          <SettingsSection title="Data" index={5}>
+            <SettingsRow
+              icon={Users}
+              label="Family"
+              hint={
+                profiles.length > 1
+                  ? profiles.map((profile) => profile.name).join(', ')
+                  : "Keep your family's cards and documents too."
+              }
+              onPress={() => router.push('/family')}
+            />
+            <SettingsDivider />
+            <SettingsRow
+              icon={Sparkles}
+              label="Tidy up"
+              hint={
+                tidy.length > 0
+                  ? 'Duplicates, old cards and documents without scans.'
+                  : 'Nothing to tidy right now.'
+              }
+              value={tidy.length > 0 ? String(tidy.length) : undefined}
+              onPress={() => router.push('/tidy')}
+            />
+            <SettingsDivider />
+            <SettingsRow
+              icon={Archive}
+              label="Backup & restore"
+              hint={backupHint(settings.lastBackupAt)}
+              hintTone={backupStale ? 'warning' : 'inkMuted'}
+              onPress={() => router.push('/settings/backup')}
+            />
+            <SettingsDivider />
+            <SettingsRow
+              icon={Trash2}
+              tone="danger"
+              label="Erase everything"
+              onPress={() => {
+                setEraseText('');
+                setEraseOpen(true);
+              }}
+            />
+          </SettingsSection>
 
-      <Animated.View entering={riseIn(6, { stagger: 60 })} style={styles.footer}>
-        <Button
-          label="Lock Vaultlet now"
-          icon={Lock}
-          variant="glass"
-          fullWidth
-          onPress={vault.lock}
-        />
-        <View style={styles.about}>
-          <Smartphone size={16} color={colors.inkSubtle} strokeWidth={1.6} />
-          <Text variant="caption" color="inkSubtle" align="center">
-            Vaultlet {Constants.expoConfig?.version} · Everything stays on this phone
-          </Text>
-        </View>
-      </Animated.View>
+          <Animated.View entering={riseIn(6, { stagger: 60 })} style={styles.footer}>
+            <Button
+              label="Lock Vaultlet now"
+              icon={Lock}
+              variant="glass"
+              fullWidth
+              onPress={vault.lock}
+            />
+            <View style={styles.about}>
+              <Smartphone size={16} color={colors.inkSubtle} strokeWidth={1.6} />
+              <Text variant="caption" color="inkSubtle" align="center">
+                Vaultlet {Constants.expoConfig?.version} · Everything stays on this phone
+              </Text>
+            </View>
+          </Animated.View>
 
-      {IS_DEV_VARIANT && (
-        <SettingsSection title="Developer" index={7}>
-          <SettingsRow
-            icon={Palette}
-            label="Design system"
-            onPress={() => router.push('/dev/playground')}
-          />
-          <SettingsDivider />
-          <SettingsRow
-            icon={Activity}
-            label="Diagnostics"
-            onPress={() => router.push('/dev/diagnostics')}
-          />
-          <SettingsDivider />
-          <SettingsRow
-            icon={CreditCard}
-            label="Card looks"
-            onPress={() => router.push('/dev/card-looks')}
-          />
-        </SettingsSection>
+          {IS_DEV_VARIANT && (
+            <SettingsSection title="Developer" index={7}>
+              <SettingsRow
+                icon={Palette}
+                label="Design system"
+                onPress={() => router.push('/dev/playground')}
+              />
+              <SettingsDivider />
+              <SettingsRow
+                icon={Activity}
+                label="Diagnostics"
+                onPress={() => router.push('/dev/diagnostics')}
+              />
+              <SettingsDivider />
+              <SettingsRow
+                icon={CreditCard}
+                label="Card looks"
+                onPress={() => router.push('/dev/card-looks')}
+              />
+            </SettingsSection>
+          )}
+        </>
+      ) : (
+        <SettingsSkeleton />
       )}
 
       <OptionSheet
@@ -466,8 +476,21 @@ export default function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  skeleton: { gap: 12 },
   content: { gap: 22, paddingTop: 16, paddingBottom: TAB_BAR_CLEARANCE },
   footer: { gap: 14, alignItems: 'stretch' },
   about: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   sheetBody: { gap: 14 },
 });
+
+/** Placeholder rows while the rest of Settings mounts. */
+function SettingsSkeleton() {
+  return (
+    <View style={styles.skeleton}>
+      <Skeleton height={14} width={90} radius="sm" />
+      <Skeleton height={190} radius="lg" />
+      <Skeleton height={14} width={110} radius="sm" />
+      <Skeleton height={130} radius="lg" />
+    </View>
+  );
+}

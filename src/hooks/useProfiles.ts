@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 
 import {
   ME_PROFILE_ID,
@@ -12,6 +12,29 @@ import { useSessionStore } from '@/stores/sessionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
 export const profileKeys = { all: ['profiles'] as const };
+
+/**
+ * Filtered lists, cached per person and per input list: the same list in gives the
+ * same list out, so screens and memoised children don't redraw on every render.
+ */
+const filtered = new Map<string, WeakMap<object, unknown>>();
+
+function filterFor(profileId: string | null) {
+  return <T extends { profileId: string }>(items: T[]): T[] => {
+    if (!profileId) return items;
+    let byList = filtered.get(profileId);
+    if (!byList) {
+      byList = new WeakMap();
+      filtered.set(profileId, byList);
+    }
+    let mine = byList.get(items) as T[] | undefined;
+    if (!mine) {
+      mine = items.filter((item) => item.profileId === profileId);
+      byList.set(items, mine);
+    }
+    return mine;
+  };
+}
 
 /** Every person, "Me" first. */
 export function useProfiles() {
@@ -40,11 +63,7 @@ export function useActiveProfile() {
   const active = storedId ? profiles.find((profile) => profile.id === storedId) : undefined;
   const activeId = active?.id ?? null;
 
-  const filter = useCallback(
-    <T extends { profileId: string }>(items: T[]): T[] =>
-      activeId ? items.filter((item) => item.profileId === activeId) : items,
-    [activeId],
-  );
+  const filter = useMemo(() => filterFor(activeId), [activeId]);
 
   return {
     profiles,

@@ -30,6 +30,7 @@ export { FileTooLargeError } from '@/services/documents';
 
 export const documentKeys = {
   all: ['documents'] as const,
+  covers: ['documents', 'covers'] as const,
   files: (id: string) => ['documents', id, 'files'] as const,
   image: (fileId: string, variant: 'original' | 'thumb') =>
     ['documents', 'image', fileId, variant] as const,
@@ -66,16 +67,8 @@ export function useDocumentFiles(documentId: string | undefined) {
 export function useDocumentCovers() {
   const unlocked = useUnlocked();
   return useQuery<Record<string, DocumentFile>>({
-    queryKey: [...documentKeys.all, 'covers'],
-    queryFn: () => {
-      const repo = repositories().documents;
-      const covers: Record<string, DocumentFile> = {};
-      for (const document of repo.list()) {
-        const [first] = repo.files.list(document.id);
-        if (first) covers[document.id] = first;
-      }
-      return covers;
-    },
+    queryKey: documentKeys.covers,
+    queryFn: () => repositories().documents.files.covers(),
     enabled: unlocked,
   });
 }

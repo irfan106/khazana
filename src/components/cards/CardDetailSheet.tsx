@@ -204,7 +204,7 @@ export function CardDetailSheet({
   };
 
   return (
-    <Sheet visible={visible} onClose={onClose} scrollable>
+    <Sheet visible={visible} onClose={onClose} scrollable deferContentHeight={420}>
       <View style={styles.body}>
         {/* Balance */}
         <Panel>

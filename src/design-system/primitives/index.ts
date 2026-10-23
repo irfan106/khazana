@@ -1,5 +1,6 @@
 export * from './Button';
 export * from './Chip';
+export * from './Deferred';
 export * from './Divider';
 export * from './GlassSurface';
 export * from './IconButton';

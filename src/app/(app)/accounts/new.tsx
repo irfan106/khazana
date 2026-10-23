@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { X } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
+import { FormSkeleton } from '@/components/common';
 
 import { AccountForm } from '@/components/accounts';
-import { IconButton, Screen, SCREEN_GUTTER, Text, useToast } from '@/design-system';
+import { IconButton, Screen, SCREEN_GUTTER, Text, useToast, Deferred } from '@/design-system';
 import { useAccountMutations } from '@/hooks/useAccounts';
 import { useScreenProtection } from '@/hooks/useScreenProtection';
 import { useActiveProfile } from '@/hooks/useProfiles';
@@ -23,19 +24,21 @@ export default function NewAccountScreen() {
         <Text variant="headline">Add bank account</Text>
         <View style={styles.spacer} />
       </View>
-      <AccountForm
-        initialValues={emptyAccountForm(defaultOwnerId)}
-        submitLabel="Save account"
-        onSubmit={async (values) => {
-          try {
-            await create.mutateAsync(toAccountInput(values));
-            toast.show({ message: 'Account added', tone: 'success' });
-            router.back();
-          } catch {
-            toast.show({ message: "Couldn't save this account. Try again.", tone: 'error' });
-          }
-        }}
-      />
+      <Deferred fallback={<FormSkeleton rows={6} />}>
+        <AccountForm
+          initialValues={emptyAccountForm(defaultOwnerId)}
+          submitLabel="Save account"
+          onSubmit={async (values) => {
+            try {
+              await create.mutateAsync(toAccountInput(values));
+              toast.show({ message: 'Account added', tone: 'success' });
+              router.back();
+            } catch {
+              toast.show({ message: "Couldn't save this account. Try again.", tone: 'error' });
+            }
+          }}
+        />
+      </Deferred>
     </Screen>
   );
 }

@@ -903,9 +903,29 @@ export function debitDesignFor(bankName: string): CardDesign | undefined {
 }
 
 /** Catalog cards of a bank (or all banks when none is given). */
+const cardsByBank = new Map<string, CatalogCard[]>();
 export function catalogCardsFor(bankName: string): CatalogCard[] {
-  const name = bankName.trim();
-  return name ? ALL_CARDS.filter((card) => sameBank(card.bank, name)) : ALL_CARDS;
+  const name = bankName.trim().toLowerCase();
+  if (!name) return ALL_CARDS;
+  let cards = cardsByBank.get(name);
+  if (!cards) {
+    cards = ALL_CARDS.filter((card) => sameBank(card.bank, name));
+    cardsByBank.set(name, cards);
+  }
+  return cards;
+}
+
+/** Each card's searchable names (name + aliases) as padded words, worked out once. */
+const needleCache = new Map<string, string[]>();
+function needlesFor(card: CatalogCard): string[] {
+  let needles = needleCache.get(card.id);
+  if (!needles) {
+    needles = [card.name, ...(designForCatalogCard(card.id)?.aliases ?? [])]
+      .map(words)
+      .filter((needle) => needle.trim().length > 0);
+    needleCache.set(card.id, needles);
+  }
+  return needles;
 }
 
 /**
@@ -917,10 +937,8 @@ export function findCatalogCard(bankName: string, text: string): CatalogCard | n
   if (haystack.trim().length === 0) return null;
   let best = null as { card: CatalogCard; length: number } | null;
   for (const card of catalogCardsFor(bankName)) {
-    const names = [card.name, ...(designForCatalogCard(card.id)?.aliases ?? [])];
-    for (const name of names) {
-      const needle = words(name);
-      if (!needle.trim() || !haystack.includes(needle)) continue;
+    for (const needle of needlesFor(card)) {
+      if (!haystack.includes(needle)) continue;
       // Longest name wins; on a tie, the card a look is named after beats its variants.
       const better =
         needle.length > (best?.length ?? 0) ||

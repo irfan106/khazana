@@ -14,7 +14,7 @@ import { Linking, ScrollView, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { EmptyState } from '@/components/common';
+import { EmptyState, FormSkeleton } from '@/components/common';
 import {
   Button,
   GlassSurface,
@@ -26,6 +26,7 @@ import {
   Switch,
   Text,
   useTheme,
+  useAfterFirstFrame,
 } from '@/design-system';
 import {
   type ReminderItem,
@@ -84,6 +85,8 @@ export default function RemindersScreen() {
   const { colors } = useTheme();
   const preferences = useReminderPreferences();
   const { data: reminders = [], isLoading } = useReminders();
+  // The list (it reconciles every reminder) mounts right after the screen slides in.
+  const ready = useAfterFirstFrame();
   const toggle = useReminderToggle();
   const permission = useNotificationPermission();
   const [permissionState, setPermissionState] = useState<
@@ -137,7 +140,9 @@ export default function RemindersScreen() {
           />
         ) : null}
 
-        {!isLoading && reminders.length === 0 ? (
+        {isLoading || !ready ? (
+          <FormSkeleton rows={4} inset={false} />
+        ) : reminders.length === 0 ? (
           <Animated.View entering={riseIn(1)} style={styles.empty}>
             <EmptyState
               icon={CalendarClock}

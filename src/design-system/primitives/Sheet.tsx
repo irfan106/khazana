@@ -1,5 +1,12 @@
 import { type ReactNode, useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import {
   Gesture,
   GestureDetector,
@@ -19,6 +26,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { useTheme } from '../theme';
 import { easing, spring } from '../tokens';
+import { Deferred } from './Deferred';
 import { Text } from './Text';
 
 const EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
@@ -31,6 +39,11 @@ export interface SheetProps {
   children: ReactNode;
   /** Max height as a fraction of the window. */
   maxHeightRatio?: number;
+  /**
+   * Heavy content: the sheet rises at once with a placeholder of this height and the
+   * content mounts right after, so opening never waits on a big render.
+   */
+  deferContentHeight?: number;
   /**
    * Tall content: body scrolls and drag-to-dismiss moves to the handle/title area
    * so the two gestures never compete.
@@ -49,6 +62,7 @@ export function Sheet({
   children,
   maxHeightRatio = 0.9,
   scrollable = false,
+  deferContentHeight,
 }: SheetProps) {
   const { colors, radius, shadows, haptics } = useTheme();
   const { height: windowHeight } = useWindowDimensions();
@@ -100,6 +114,21 @@ export function Sheet({
   }));
 
   if (!mounted) return null;
+
+  const body =
+    deferContentHeight != null ? (
+      <Deferred
+        fallback={
+          <View style={[styles.placeholder, { height: deferContentHeight }]}>
+            <ActivityIndicator color={colors.inkMuted} />
+          </View>
+        }
+      >
+        {children}
+      </Deferred>
+    ) : (
+      children
+    );
 
   const header = (
     <View style={styles.header}>
@@ -156,14 +185,14 @@ export function Sheet({
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
               >
-                {children}
+                {body}
               </ScrollView>
             </>
           ) : (
             <GestureDetector gesture={pan}>
               <View>
                 {header}
-                <View style={styles.content}>{children}</View>
+                <View style={styles.content}>{body}</View>
               </View>
             </GestureDetector>
           )}
@@ -174,6 +203,7 @@ export function Sheet({
 }
 
 const styles = StyleSheet.create({
+  placeholder: { alignItems: 'center', justifyContent: 'center' },
   fill: { flex: 1 },
   sheet: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   header: { paddingBottom: 2 },

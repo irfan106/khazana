@@ -28,6 +28,7 @@ import {
 } from '@/design-system';
 import { type Tilt, useTilt } from '@/hooks/useTilt';
 import type { CardSummary } from '@/interfaces';
+import { flickTarget } from '@/utils/cardFlick';
 import { formatExpiry } from '@/utils/expiry';
 
 import { CARD_ASPECT_RATIO, CardFace, type CardFaceData } from './CardFace';
@@ -82,17 +83,6 @@ const DETAILS_PULL = 32;
  */
 const MOUNT_BEFORE = 5;
 const MOUNT_AFTER = 7;
-/**
- * Flicks carry momentum like a scrolling list: the stack coasts `speed × MOMENTUM_TIME`
- * cards and eases to rest on a card — a gentle flick moves one, a hard one 20+.
- */
-const MOMENTUM_TIME = 0.6;
-/** Coast duration; with a quadratic ease-out this matches the finger's speed at release. */
-const MOMENTUM_DURATION = MOMENTUM_TIME * 2000;
-/** Below this many cards of momentum, a flick is a single step. */
-const MOMENTUM_MIN = 1.5;
-/** Releases slower than this (cards/s) just settle on the nearest card. */
-const FLICK_SPEED = 2;
 /**
  * Cards no longer near the front stay mounted until the stack has been still this long,
  * so unmounting never coincides with landing or with the next swipe.
@@ -210,7 +200,7 @@ export function themeOf(card: Pick<CardSummary, 'themeId'>): CardTheme {
   );
 }
 
-export function CardStack({
+export const CardStack = memo(function CardStack({
   cards,
   width,
   height,
@@ -403,38 +393,32 @@ export function CardStack({
     if (!dragging.get()) return;
     dragging.set(false);
     const at = to.get();
-    // Cards per second, positive toward the back of the stack.
-    const velocity = -velocityY / dragDistance;
-    const coast = velocity * MOMENTUM_TIME;
-    if (Math.abs(velocity) >= FLICK_SPEED && Math.abs(coast) >= MOMENTUM_MIN) {
-      // Momentum: coast through the cards like a list, easing out onto a card.
-      const end = clampIndex(Math.round(at + coast));
-      // Only the first stretch is mounted now; the rest follows in batches (see below).
-      coastDirection.set(Math.sign(end - at));
-      const ahead = clampIndex(Math.round(at) + coastDirection.get() * COAST_LOOKAHEAD);
-      scheduleOnRN(ensureMounted, Math.min(Math.floor(at), ahead), Math.max(Math.ceil(at), ahead));
-      coasting.set(true);
-      to.set(
-        withTiming(
-          end,
-          { duration: MOMENTUM_DURATION, easing: Easing.out(Easing.quad) },
-          (finished) => {
-            if (!finished) return;
-            coasting.set(false);
-            scheduleOnRN(tick);
-            if (t.get() >= 1) land(end);
-          },
-        ),
-      );
+    const target = flickTarget({
+      at,
+      dragFrom: dragFrom.get(),
+      // Cards per second, positive toward the back of the stack.
+      velocity: -velocityY / dragDistance,
+      maxIndex,
+    });
+    if (target.kind === 'step') {
+      stepTo(target.index);
       return;
     }
-    if (Math.abs(velocity) >= FLICK_SPEED) {
-      // A light flick: one card in its direction (or as far as it was dragged).
-      const dragged = Math.round(Math.abs(at - dragFrom.get()));
-      stepTo(clampIndex(dragFrom.get() + Math.sign(velocity) * Math.max(1, dragged)));
-      return;
-    }
-    stepTo(clampIndex(Math.round(at)));
+    // Momentum: coast through the cards like a list, easing out onto a card.
+    const { end, duration } = target;
+    // Only the first stretch is mounted now; the rest follows in batches (see below).
+    coastDirection.set(Math.sign(end - at));
+    const ahead = clampIndex(Math.round(at) + coastDirection.get() * COAST_LOOKAHEAD);
+    scheduleOnRN(ensureMounted, Math.min(Math.floor(at), ahead), Math.max(Math.ceil(at), ahead));
+    coasting.set(true);
+    to.set(
+      withTiming(end, { duration, easing: Easing.out(Easing.quad) }, (finished) => {
+        if (!finished) return;
+        coasting.set(false);
+        scheduleOnRN(tick);
+        if (t.get() >= 1) land(end);
+      }),
+    );
   };
 
   const vertical = Gesture.Pan()
@@ -604,7 +588,7 @@ export function CardStack({
       </View>
     </GestureDetector>
   );
-}
+});
 
 function ActionTray({
   top,

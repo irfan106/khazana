@@ -193,6 +193,18 @@ export function createDocumentRepository(db: AppDatabase) {
         return row;
       },
 
+      /** First file of every document (its grid thumbnail), in one query. */
+      covers(): Record<string, DocumentFile> {
+        const rows = db
+          .select()
+          .from(documentFiles)
+          .orderBy(asc(documentFiles.documentId), asc(documentFiles.position))
+          .all();
+        const covers: Record<string, DocumentFile> = {};
+        for (const row of rows) covers[row.documentId] ??= row;
+        return covers;
+      },
+
       remove(fileId: string): void {
         db.delete(documentFiles).where(eq(documentFiles.id, fileId)).run();
       },

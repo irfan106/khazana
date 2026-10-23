@@ -183,6 +183,23 @@ describe('document repository', () => {
     expect(documents.get(doc.id)).toBeNull();
   });
 
+  it('returns the first file of every document as its cover', () => {
+    const documents = createDocumentRepository(testDb.db);
+    const passport = documents.create({ type: 'passport', title: 'Passport' });
+    const pan = documents.create({ type: 'pan', title: 'PAN' });
+    documents.create({ type: 'aadhaar', title: 'No files' });
+    const file = (id: string, documentId: string) =>
+      documents.files.add({ id, documentId, role: 'front', mime: 'image/jpeg', size: 1 });
+    file('passport-1', passport.id);
+    file('pan-1', pan.id);
+    file('passport-2', passport.id);
+
+    const covers = documents.files.covers();
+    expect(Object.keys(covers).sort()).toEqual([pan.id, passport.id].sort());
+    expect(covers[passport.id]?.id).toBe('passport-1');
+    expect(covers[pan.id]?.id).toBe('pan-1');
+  });
+
   it('refuses files for unknown documents', () => {
     const documents = createDocumentRepository(testDb.db);
     expect(() =>

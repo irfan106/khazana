@@ -48,7 +48,7 @@ export function CardLookSheet({
   const selected = cardThemes[value as CardThemeId] ?? cardThemes[DEFAULT_CARD_THEME];
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Default card look">
+    <Sheet visible={visible} onClose={onClose} title="Default card look" deferContentHeight={360}>
       <View style={styles.body}>
         <Text color="inkMuted" align="center">
           New cards start with this look. You can change any card later.

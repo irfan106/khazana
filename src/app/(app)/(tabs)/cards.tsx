@@ -21,6 +21,7 @@ import {
   Screen,
   SCREEN_GUTTER,
   Skeleton,
+  useAfterFirstFrame,
   Text,
   useTheme,
   useToast,
@@ -28,6 +29,7 @@ import {
 import { useCardMutations, useCards, useCardSecret } from '@/hooks/useCards';
 import { useActiveProfile } from '@/hooks/useProfiles';
 import { useSecureCopy } from '@/hooks/useSecureCopy';
+import { useStableCallback } from '@/hooks/useStableCallback';
 import type { CardSummary } from '@/interfaces';
 import { formatExpiry } from '@/utils/expiry';
 import { formatMoney } from '@/utils/money';
@@ -58,6 +60,8 @@ export default function CardsScreen() {
   const { focus } = useLocalSearchParams<{ focus?: string }>();
 
   const people = useActiveProfile();
+  // The frame and a skeleton show at once; the stack mounts right after.
+  const ready = useAfterFirstFrame();
   const list = people.filter(cards ?? []);
   const cardWidth = Math.min(width - SCREEN_GUTTER * 2, 400);
   const focused = list.find((card) => card.id === focusedId) ?? list[0] ?? null;
@@ -143,6 +147,16 @@ export default function CardsScreen() {
     setDetailOpen(true);
   };
 
+  // Stable handlers: the memoised stack only redraws when its cards or focus change.
+  const handleFocusChange = useStableCallback((id: string) => {
+    setRevealed(null);
+    setFocusedId(id);
+  });
+  const handleToggleReveal = useStableCallback((card: CardSummary) => void toggleReveal(card));
+  const handleCopy = useStableCallback((card: CardSummary) => void copyNumber(card));
+  const handleToggleFreeze = useStableCallback(toggleFreeze);
+  const handleOpenDetails = useStableCallback(openDetails);
+
   return (
     <Screen contentStyle={styles.content} edges={['top']}>
       <View style={styles.header}>
@@ -185,9 +199,11 @@ export default function CardsScreen() {
         />
       )}
 
-      {isLoading ? (
+      {isLoading || !ready ? (
         <View style={styles.loading}>
           <Skeleton height={cardWidth / 1.586} radius="card" />
+          <Skeleton height={56} radius="card" />
+          <Skeleton height={56} radius="card" />
         </View>
       ) : list.length === 0 ? (
         <Animated.View entering={riseIn(1)} style={styles.empty}>
@@ -217,15 +233,12 @@ export default function CardsScreen() {
               bottomInset={TAB_BAR_HEIGHT + tabBarBottomPadding(insets.bottom)}
               focusedId={focused?.id ?? null}
               jumpRequest={jumpRequest}
-              onFocusChange={(id) => {
-                setRevealed(null);
-                setFocusedId(id);
-              }}
+              onFocusChange={handleFocusChange}
               revealed={activeReveal}
-              onToggleReveal={(card) => void toggleReveal(card)}
-              onCopy={(card) => void copyNumber(card)}
-              onToggleFreeze={toggleFreeze}
-              onOpenDetails={openDetails}
+              onToggleReveal={handleToggleReveal}
+              onCopy={handleCopy}
+              onToggleFreeze={handleToggleFreeze}
+              onOpenDetails={handleOpenDetails}
             />
           )}
         </Animated.View>
@@ -322,7 +335,7 @@ const styles = StyleSheet.create({
   headline: { gap: 1 },
   figureRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   figure: { flexShrink: 1 },
-  loading: { marginTop: 60 },
+  loading: { marginTop: 60, gap: 10 },
   empty: { flex: 1, justifyContent: 'center', paddingBottom: TAB_BAR_CLEARANCE },
   stackArea: { flex: 1, marginHorizontal: -4 },
 });

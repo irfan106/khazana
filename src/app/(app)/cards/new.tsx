@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ScanLine, X } from 'lucide-react-native';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import { FormSkeleton } from '@/components/common';
 
 import { CardForm } from '@/components/cards';
 import { suggestedLookId } from '@/constants/cardDesigns';
@@ -12,6 +13,7 @@ import {
   SCREEN_GUTTER,
   Text,
   useToast,
+  Deferred,
 } from '@/design-system';
 import { useTakeScannedCard } from '@/hooks/useCardScan';
 import { useCardMutations } from '@/hooks/useCards';
@@ -69,23 +71,25 @@ export default function NewCardScreen() {
           Filled in from your scan. Check every field before saving.
         </Text>
       )}
-      <CardForm
-        initialValues={initial.values}
-        // A scan that found the bank lands on the details to check.
-        startStep={initial.scanned && initial.values.issuer ? 1 : 0}
-        submitLabel="Save card"
-        onAddAccount={() => router.push('/accounts/new')}
-        onScan={initial.scanned ? undefined : () => router.replace('/cards/scan')}
-        onSubmit={async (values) => {
-          try {
-            await create.mutateAsync(toNewCardInput(values));
-            toast.show({ message: 'Card added', tone: 'success' });
-            router.back();
-          } catch {
-            toast.show({ message: "Couldn't save this card. Try again.", tone: 'error' });
-          }
-        }}
-      />
+      <Deferred fallback={<FormSkeleton rows={6} />}>
+        <CardForm
+          initialValues={initial.values}
+          // A scan that found the bank lands on the details to check.
+          startStep={initial.scanned && initial.values.issuer ? 1 : 0}
+          submitLabel="Save card"
+          onAddAccount={() => router.push('/accounts/new')}
+          onScan={initial.scanned ? undefined : () => router.replace('/cards/scan')}
+          onSubmit={async (values) => {
+            try {
+              await create.mutateAsync(toNewCardInput(values));
+              toast.show({ message: 'Card added', tone: 'success' });
+              router.back();
+            } catch {
+              toast.show({ message: "Couldn't save this card. Try again.", tone: 'error' });
+            }
+          }}
+        />
+      </Deferred>
     </Screen>
   );
 }
