@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { AnimatedSplash } from '@/components/common';
 import { PrivacyShield, SessionManager } from '@/components/security';
 import { IS_DEV_VARIANT } from '@/constants/config';
 import { ThemeProvider, ToastProvider, useDesignSystemFonts } from '@/design-system';
@@ -14,12 +15,17 @@ import { useSessionStore } from '@/stores/sessionStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
-SplashScreen.setOptions({ duration: 300, fade: true });
+// The animated splash draws on the same colour, so the native one can just vanish.
+SplashScreen.setOptions({ duration: 0, fade: false });
 
 export default function RootLayout() {
   const fontsReady = useDesignSystemFonts();
   const themePreference = useSettingsStore((state) => state.themePreference);
   const hapticsEnabled = useSettingsStore((state) => state.hapticsEnabled);
+  const status = useSessionStore((state) => state.status);
+  const [splashDone, setSplashDone] = useState(false);
+  const hideNativeSplash = useCallback(() => SplashScreen.hideAsync().catch(() => {}), []);
+  const finishSplash = useCallback(() => setSplashDone(true), []);
 
   // Local-only data: no refetch-on-focus/network semantics needed.
   const [queryClient] = useState(
@@ -43,6 +49,13 @@ export default function RootLayout() {
                 <SessionManager />
                 <RootNavigator />
                 <PrivacyShield />
+                {!splashDone && (
+                  <AnimatedSplash
+                    ready={status !== 'booting'}
+                    onShown={hideNativeSplash}
+                    onDone={finishSplash}
+                  />
+                )}
               </QueryClientProvider>
             </ToastProvider>
           </ThemeProvider>
@@ -59,10 +72,6 @@ export default function RootLayout() {
  */
 function RootNavigator() {
   const status = useSessionStore((state) => state.status);
-
-  useEffect(() => {
-    if (status !== 'booting') SplashScreen.hideAsync().catch(() => {});
-  }, [status]);
 
   if (status === 'booting') return null;
 

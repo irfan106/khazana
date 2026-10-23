@@ -19,7 +19,8 @@ const variantSuffix = IS_DEV ? '.dev' : IS_PREVIEW ? '.preview' : '';
 const variantName = IS_DEV ? `${APP_NAME} Dev` : IS_PREVIEW ? `${APP_NAME} Preview` : APP_NAME;
 
 const CANVAS_LIGHT = '#EEF2F7';
-const CANVAS_DARK = '#050506';
+/** App icon tile; also the splash colour so the animated splash takes over seamlessly. */
+const ICON_TILE = '#0C0B0E';
 
 /** @type {import('expo/config').ExpoConfig} */
 const config = {
@@ -51,7 +52,7 @@ const config = {
     package: `${BUNDLE_ID}${variantSuffix}`,
     allowBackup: false,
     adaptiveIcon: {
-      backgroundColor: CANVAS_LIGHT,
+      backgroundColor: ICON_TILE,
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
       monochromeImage: './assets/android-icon-monochrome.png',
@@ -77,11 +78,12 @@ const config = {
     [
       'expo-splash-screen',
       {
-        image: './assets/splash-icon.png',
-        imageWidth: 140,
+        // Blank: the animated splash (assets/splash.json) draws the logo on this colour.
+        image: './assets/splash-blank.png',
+        imageWidth: 64,
         resizeMode: 'contain',
-        backgroundColor: CANVAS_LIGHT,
-        dark: { image: './assets/splash-icon-dark.png', backgroundColor: CANVAS_DARK },
+        backgroundColor: ICON_TILE,
+        dark: { image: './assets/splash-blank.png', backgroundColor: ICON_TILE },
       },
     ],
     'expo-font',

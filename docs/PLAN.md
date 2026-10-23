@@ -549,7 +549,7 @@ Each phase ends with: runs on Android device + iOS dev build, lint + typecheck +
 - [x] Performance pass — card stack rebuilt (pure per-frame poses from `from`/`to`/`t`, list-order layering instead of animated zIndex, windowed mounting, React work only at move start/end, momentum flicks, tap lock); Reanimated `ANDROID/IOS_SYNCHRONOUSLY_UPDATE_UI_PROPS` on. Tested with 50–100 cards + 50 documents via Diagnostics → test data. ⏳ Confirm on a release build.
 - [x] Dark theme: neutral black + frosted glass, silver-white accent; "Glass" card look; visible off-switch track
 - [x] Settings reorganised (grouped rows + choice sheets, reminders sheet, card-look sheet with preview); scoped search on Cards and Docs tabs; default card look setting
-- [x] App icon, splash, adaptive icon (`scripts/generate-brand-assets.js`)
+- [x] App icon, splash, adaptive icon: icon from the wallet artwork (`assets/brand/icon-artwork.png` → `scripts/generate-brand-assets.js`: full-bleed icon, adaptive foreground in the safe zone, themed monochrome, favicon); animated Lottie splash drawn from the icon (`scripts/generate-splash-lottie.js` → `assets/splash.json`: wallet opens, cards rise in, keyhole clicks) over a blank native splash of the same colour, still frame with reduced motion
 - [ ] Store screenshots
 - [ ] Maestro flows: onboarding, add card, reveal+copy, add document, lock/unlock, backup/restore
 - [x] Security checklist review (§11)
