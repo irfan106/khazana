@@ -229,3 +229,37 @@ This run goes through the **real** `encryptedFileStore` against an in-memory fil
 | VLT-03 residual | **Fixed.** Change PIN catches a failed keychain write and says the current PIN still works, instead of hanging on "saving".                                                                                                                                                                                                                                                                                             | `settings/change-pin.tsx`                                                                                                                                                                                  | Code; not covered by a UI test                             |
 
 `npm run typecheck`, `npm run lint` and the full Jest suite pass (28 suites, 264 tests), and the `docs/audit-poc` working-tree reproductions still pass (11/11). The VLT-02b changes were checked on an Android phone (dev build); the other rows have not been checked on a device.
+
+## 10. VLT-01 remediation (2026-10-24, uncommitted)
+
+**Root cause:** the PIN key-encryption key was `scrypt(PIN, salt)` and nothing else. Anyone who copied the stored record off the phone could test all 10⁶ PINs on their own hardware, using the AES-GCM tag to tell right from wrong (measured: about 3.2 h on one laptop).
+
+**Fix:** the stretched PIN now also goes through an HMAC whose key lives in the Android Keystore and can't be exported. The record version is v3.
+
+```
+stretched = scrypt(PIN, salt)
+pepper    = HMAC_keystore(stretched)
+KEK       = HMAC-SHA256(pepper, "vaultlet.pin.kek.v3" ‖ stretched)
+```
+
+- **Associated data:** the sealed DEK uses `vaultlet.dek.v3:android-keystore`, so a v3 record can never be opened as v2.
+- **Code:** `modules/hardware-key` (Kotlin), `services/auth/pinHardware.ts`, `services/auth/vault.ts`.
+- **Migration:** existing v1/v2 records move to v3 on the next successful PIN unlock. The old record stays until the new one has been written and checked.
+- **No downgrade:** a v3 vault never falls back to scrypt-only on a PIN change.
+- **Missing key:** if the hardware key is missing, unlock reports `hardware-key-unavailable`. It is never counted as a wrong PIN, so it can't trigger lockout or the erase-after-10 rule.
+
+| Evidence                                                     | Result                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/services/auth/__tests__/pinHardware.test.ts` (10 tests) | Pass. The attacker's offline procedure (scrypt each guess against the stored record) **opens a v2 record with the right PIN** (the vulnerability reproduced) and **fails on a v3 record even with the right PIN**. Also covered: migration keeps the same DEK; a failed migration keeps v2 working; a missing key isn't counted; no downgrade on PIN change; a new vault falls back to v2 only if the hardware fails; wipe deletes the key. |
+| The same tests against the pre-fix `vault.ts`                | 6 of 10 fail, including "v3 record cannot be opened offline", so the tests detect the bug.                                                                                                                                                                                                                                                                                                                                                  |
+| Full suite, typecheck, lint, `docs/audit-poc` reproductions  | 274/274, clean, clean, 11/11.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Device: Moto Edge 60 Fusion, dev build, Diagnostics          | "Hardware key: HMAC repeatable, key in TEE"; "PIN key path: hardware-bound KEK repeatable"; "PIN key protection: v3, bound to the TEE key" after a PIN unlock; a later lock plus PIN unlock from the v3 record succeeded and the record stayed v3.                                                                                                                                                                                          |
+
+**Still open:**
+
+- **iOS:** no implementation (no Secure Enclave binding). iOS keeps v2 records and stays vulnerable to VLT-01 until it gets its own build and module.
+- **Not on-device-only, just slower:** an attacker who can run code as the app on the unlocked phone (root) can still call the Keystore key once per guess. The search then has to run on the phone itself (about 120 ms of scrypt per guess plus the Keystore call, so days rather than hours). There is no hardware attempt counter, which would need a user-authentication-bound key.
+- **No StrongBox on this phone:** the key landed in the TEE, because the attempt to create it in StrongBox failed and the code fell back.
+- **Old copies:** a v2 record copied before the migration can still be cracked offline. Rotating the DEK (re-encrypting the database and files) would close that; not done.
+- **Unexplained first failure:** the first upgrade attempt on the device failed without a recorded reason (the error capture was added afterwards). The second attempt succeeded. Failures now show on the diagnostics row.
+- **Downgrading the app** to a build without the module makes a v3 PIN record unusable (`hardware-key-unavailable`); fingerprint unlock and backups still work.
