@@ -31,9 +31,11 @@ export default function DocumentFileViewer() {
   const { data: files } = useDocumentFiles(id);
   const file = files?.find((candidate) => candidate.id === fileId);
   const isPdf = file?.mime === 'application/pdf';
+  // Fail closed: nothing is decrypted or shown until we know whether the type hides scans.
   const covered = !!document && !!DOCUMENT_TYPES[document.type].hideScans && !shown;
+  const viewable = !!document && !covered;
   const { data: imageUri } = useDocumentImage(
-    file && !isPdf && !covered ? file.id : undefined,
+    viewable && file && !isPdf ? file.id : undefined,
     'original',
   );
 
@@ -87,7 +89,7 @@ export default function DocumentFileViewer() {
               Tap to show
             </Text>
           </Pressable>
-        ) : file && isPdf ? (
+        ) : viewable && file && isPdf ? (
           <PdfView
             file={file}
             name={document?.title ?? 'Document'}
