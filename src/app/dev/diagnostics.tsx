@@ -49,7 +49,7 @@ export default function DiagnosticsScreen() {
         <IconButton icon={RotateCw} accessibilityLabel="Run again" onPress={run} />
       </View>
       <ResultSection title="Native modules" results={native} placeholders={5} />
-      <ResultSection title="Security stack" results={security} placeholders={4} />
+      <ResultSection title="Security stack" results={security} placeholders={7} />
       <TestDataSection />
     </Screen>
   );

@@ -20,6 +20,14 @@ export const PIN_KDF_PARAMS: KdfParams = { algorithm: 'scrypt', N: 2 ** 15, r: 8
 /** Backup passphrases are typed rarely — afford a heavier cost. */
 export const BACKUP_KDF_PARAMS: KdfParams = { algorithm: 'scrypt', N: 2 ** 16, r: 8, p: 1 };
 
+/** HMAC-SHA256(key, data). */
+export function hmacSha256(key: Uint8Array, data: Uint8Array): Uint8Array {
+  const { Buffer } = QuickCrypto;
+  return new Uint8Array(
+    QuickCrypto.createHmac('sha256', Buffer.from(key)).update(Buffer.from(data)).digest(),
+  );
+}
+
 export function deriveKey(
   secret: string,
   salt: Uint8Array,

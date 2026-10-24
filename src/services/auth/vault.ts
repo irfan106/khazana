@@ -27,6 +27,15 @@ import {
   remainingLockoutMs,
 } from './lockout';
 import {
+  deletePinHardwareKey,
+  hardwareKek,
+  newHardwareKek,
+  type PinHardware,
+  pinHardwareInfo,
+  pinHardwareKind,
+  PinHardwareUnavailableError,
+} from './pinHardware';
+import {
   canUseBiometricSecureStore,
   deleteAllSecureKeys,
   deleteSecure,
@@ -41,13 +50,16 @@ import {
  * Vault key lifecycle (see docs/PLAN.md §5.1).
  *
  *   DEK (32 random bytes) — encrypts the database and every file.
- *   PIN path:        KEK = scrypt(PIN, salt) → DEK sealed with KEK.
+ *   PIN path:        KEK = scrypt(PIN, salt), mixed with an HMAC from this phone's
+ *                    Keystore on Android (v3, see pinHardware.ts) → DEK sealed with KEK.
  *   Biometric path:  DEK stored behind Face ID / fingerprint in the Keychain / Keystore.
  *
  * A wrong PIN fails AES-GCM authentication — no PIN hash is stored anywhere.
  */
 
 const DEK_AAD = 'vaultlet.dek.v1';
+/** v3 binds the hardware into the sealed box too, so it can never be opened as v2. */
+const dekAad = (hw: PinHardware | null) => (hw ? `vaultlet.dek.v3:${hw}` : DEK_AAD);
 const DEK_LENGTH = 32;
 export const PIN_LENGTH = 6;
 
@@ -68,7 +80,9 @@ export type UnlockFailure =
   | { ok: false; reason: 'not-initialized' }
   | { ok: false; reason: 'biometric-unavailable' }
   | { ok: false; reason: 'biometric-invalidated' }
-  | { ok: false; reason: 'biometric-cancelled' };
+  | { ok: false; reason: 'biometric-cancelled' }
+  /** The PIN record is bound to a hardware key this phone no longer has. Not a wrong PIN. */
+  | { ok: false; reason: 'hardware-key-unavailable' };
 
 export type UnlockResult = { ok: true } | UnlockFailure;
 
@@ -104,13 +118,16 @@ async function readAttempts(clock: ClockReading): Promise<AttemptState> {
   return rebased;
 }
 
-/** The PIN-wrapped DEK, stored as one SecureStore item (`SECURE_KEYS.pinWrap`). */
-interface PinWrapRecord {
-  v: 2;
-  salt: string;
-  kdf: KdfParams;
-  wrapped: string;
-}
+/**
+ * The PIN-wrapped DEK, stored as one SecureStore item (`SECURE_KEYS.pinWrap`).
+ * v2: KEK from scrypt only. v3: scrypt plus this phone's hardware key (`hw`).
+ */
+type PinWrapRecord =
+  | { v: 2; salt: string; kdf: KdfParams; wrapped: string }
+  | { v: 3; salt: string; kdf: KdfParams; wrapped: string; hw: PinHardware };
+
+const recordHardware = (record: PinWrapRecord): PinHardware | null =>
+  record.v === 3 ? record.hw : null;
 
 function parseKdf(value: unknown): KdfParams {
   const kdf = value as Partial<KdfParams> | null;
@@ -132,9 +149,16 @@ function parseKdf(value: unknown): KdfParams {
 const HEX = /^[0-9a-f]+$/i;
 
 function parsePinRecord(json: string): PinWrapRecord {
-  const raw = JSON.parse(json) as Partial<PinWrapRecord>;
+  const raw = JSON.parse(json) as {
+    v?: unknown;
+    salt?: unknown;
+    kdf?: unknown;
+    wrapped?: unknown;
+    hw?: unknown;
+  };
   if (
-    raw.v !== 2 ||
+    (raw.v !== 2 && raw.v !== 3) ||
+    (raw.v === 3 && raw.hw !== 'android-keystore') ||
     typeof raw.salt !== 'string' ||
     !HEX.test(raw.salt) ||
     typeof raw.wrapped !== 'string' ||
@@ -142,7 +166,8 @@ function parsePinRecord(json: string): PinWrapRecord {
   ) {
     throw new Error('Stored PIN record is invalid.');
   }
-  return { v: 2, salt: raw.salt, kdf: parseKdf(raw.kdf), wrapped: raw.wrapped };
+  const base = { salt: raw.salt, kdf: parseKdf(raw.kdf), wrapped: raw.wrapped };
+  return raw.v === 3 ? { v: 3, ...base, hw: 'android-keystore' } : { v: 2, ...base };
 }
 
 type StoredPin = { record: PinWrapRecord; legacy: boolean };
@@ -181,31 +206,73 @@ async function storePinRecord(record: PinWrapRecord): Promise<void> {
   await deleteLegacyPinItems();
 }
 
+/** scrypt, then (v3) through the hardware key. `create` only when writing a new record. */
+async function deriveKek(
+  pin: string,
+  salt: Uint8Array,
+  kdf: KdfParams,
+  hw: PinHardware | null,
+  create: boolean,
+): Promise<Uint8Array> {
+  const stretched = await deriveKey(pin, salt, kdf);
+  if (!hw) return stretched;
+  try {
+    return await (create ? newHardwareKek(stretched) : hardwareKek(stretched));
+  } finally {
+    wipeBytes(stretched);
+  }
+}
+
 /**
- * Seals `dek` under `pin` and stores it. The new wrap is opened again in memory before
- * it is written, so a bad wrap can never replace a good one.
+ * Seals `dek` under `pin` (bound to `hw` when given) and stores it. The new wrap is
+ * opened again in memory before it is written, so a bad wrap can never replace a good one.
  */
-async function wrapDekWithPin(dek: Uint8Array, pin: string): Promise<void> {
+async function wrapDekWithPin(dek: Uint8Array, pin: string, hw: PinHardware | null): Promise<void> {
   const salt = randomBytes(16);
-  const kek = await deriveKey(pin, salt, PIN_KDF_PARAMS);
+  const kek = await deriveKek(pin, salt, PIN_KDF_PARAMS, hw, true);
   let record: PinWrapRecord;
   try {
-    const wrapped = seal(kek, dek, DEK_AAD);
-    const check = open(kek, wrapped, DEK_AAD);
+    const wrapped = seal(kek, dek, dekAad(hw));
+    const check = open(kek, wrapped, dekAad(hw));
     const same = check.length === dek.length && check.every((byte, i) => byte === dek[i]);
     wipeBytes(check);
     if (!same) throw new Error('PIN wrap check failed.');
-    record = { v: 2, salt: bytesToHex(salt), kdf: PIN_KDF_PARAMS, wrapped: bytesToHex(wrapped) };
+    const base = { salt: bytesToHex(salt), kdf: PIN_KDF_PARAMS, wrapped: bytesToHex(wrapped) };
+    record = hw ? { v: 3, ...base, hw } : { v: 2, ...base };
   } finally {
     wipeBytes(kek);
   }
   await storePinRecord(record);
 }
 
-async function unwrapDek(record: PinWrapRecord, pin: string): Promise<Uint8Array | null> {
-  const kek = await deriveKey(pin, hexToBytes(record.salt), record.kdf);
+/**
+ * Hardware-bound when this build has the hardware key. `requireHardware` (the vault is
+ * already bound) never falls back: a hardware failure throws instead of downgrading.
+ */
+async function wrapPreferringHardware(
+  dek: Uint8Array,
+  pin: string,
+  requireHardware: boolean,
+): Promise<void> {
+  const hw = pinHardwareKind();
+  if (!hw) {
+    if (requireHardware) throw new PinHardwareUnavailableError();
+    return wrapDekWithPin(dek, pin, null);
+  }
   try {
-    return open(kek, hexToBytes(record.wrapped), DEK_AAD);
+    await wrapDekWithPin(dek, pin, hw);
+  } catch (error) {
+    if (requireHardware || !(error instanceof PinHardwareUnavailableError)) throw error;
+    await wrapDekWithPin(dek, pin, null);
+  }
+}
+
+/** Null for a wrong PIN; throws PinHardwareUnavailableError if the hardware key can't be used. */
+async function unwrapDek(record: PinWrapRecord, pin: string): Promise<Uint8Array | null> {
+  const hw = recordHardware(record);
+  const kek = await deriveKek(pin, hexToBytes(record.salt), record.kdf, hw, false);
+  try {
+    return open(kek, hexToBytes(record.wrapped), dekAad(hw));
   } catch (error) {
     if (error instanceof DecryptionError) return null;
     throw error;
@@ -231,7 +298,7 @@ export async function createVault(pin: string): Promise<void> {
   }
   const dek = randomBytes(DEK_LENGTH);
   try {
-    await wrapDekWithPin(dek, pin);
+    await wrapPreferringHardware(dek, pin, false);
     await writeSecure(SECURE_KEYS.pinAttempts, JSON.stringify(initialAttemptState));
     setSessionKey(dek);
   } finally {
@@ -243,11 +310,21 @@ export async function getLockoutRemainingMs(clock = readVaultClock()): Promise<n
   return remainingLockoutMs(await readAttempts(clock), clock);
 }
 
-type PinCheck = { ok: true; dek: Uint8Array } | UnlockFailure;
+type PinCheck = { ok: true; dek: Uint8Array; hardwareBound: boolean } | UnlockFailure;
+
+/** Why the last upgrade to a hardware-bound record failed (error text only), for diagnostics. */
+let lastPinUpgradeIssue: string | null = null;
+
+const describeError = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error);
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause.message : null;
+  return cause ? `${message} (${cause})` : message;
+};
 
 /**
  * Checks `pin` under the attempt back-off and returns the caller's own copy of the DEK
- * (the caller wipes it). Moves a v1 PIN record to the v2 layout on success.
+ * (the caller wipes it). On success, moves an older record to the newest layout this
+ * build supports: v1 → v2, and v1/v2 → v3 (hardware-bound) where the hardware key exists.
  */
 async function checkPin(pin: string, clock: ClockReading): Promise<PinCheck> {
   const stored = await readPinRecord();
@@ -257,7 +334,16 @@ async function checkPin(pin: string, clock: ClockReading): Promise<PinCheck> {
   const lockedForMs = remainingLockoutMs(attempts, clock);
   if (lockedForMs > 0) return { ok: false, reason: 'locked-out', lockedForMs };
 
-  const dek = await unwrapDek(stored.record, pin);
+  let dek: Uint8Array | null;
+  try {
+    dek = await unwrapDek(stored.record, pin);
+  } catch (error) {
+    // Can't tell right from wrong without the key: don't count it as a guess.
+    if (error instanceof PinHardwareUnavailableError) {
+      return { ok: false, reason: 'hardware-key-unavailable' };
+    }
+    throw error;
+  }
   if (!dek) {
     const next = registerFailure(attempts, clock);
     await writeSecure(SECURE_KEYS.pinAttempts, JSON.stringify(next));
@@ -272,13 +358,29 @@ async function checkPin(pin: string, clock: ClockReading): Promise<PinCheck> {
 
   try {
     await writeSecure(SECURE_KEYS.pinAttempts, JSON.stringify(initialAttemptState));
-    // Same salt and sealed key, now in one item. Best effort: v1 keeps working.
-    if (stored.legacy) await storePinRecord(stored.record).catch(() => {});
   } catch (error) {
     wipeBytes(dek);
     throw error;
   }
-  return { ok: true, dek };
+  let hardwareBound = stored.record.v === 3;
+  const hw = pinHardwareKind();
+  if (!hardwareBound && hw) {
+    // Re-seal under the hardware-bound KEK. Best effort: the old record stays until
+    // the new one is written and checked, so a failure leaves the PIN working as it was.
+    hardwareBound = await wrapDekWithPin(dek, pin, hw).then(
+      () => {
+        lastPinUpgradeIssue = null;
+        return true;
+      },
+      (error: unknown) => {
+        lastPinUpgradeIssue = describeError(error);
+        return false;
+      },
+    );
+  }
+  // Same salt and sealed key, now in one item. Best effort: v1 keeps working.
+  if (!hardwareBound && stored.legacy) await storePinRecord(stored.record).catch(() => {});
+  return { ok: true, dek, hardwareBound };
 }
 
 export async function unlockWithPin(pin: string, clock = readVaultClock()): Promise<UnlockResult> {
@@ -369,7 +471,8 @@ export async function changePin(
   const result = await checkPin(currentPin, clock);
   if (!result.ok) return result;
   try {
-    await wrapDekWithPin(result.dek, nextPin);
+    // A hardware-bound vault stays bound: if the hardware fails, the change fails.
+    await wrapPreferringHardware(result.dek, nextPin, result.hardwareBound);
     return { ok: true };
   } finally {
     wipeBytes(result.dek);
@@ -391,4 +494,29 @@ export function lockVault(): void {
 export async function destroyVaultKeys(): Promise<void> {
   lockVault();
   await deleteAllSecureKeys();
+  await deletePinHardwareKey();
+}
+
+export interface PinProtection {
+  /** Stored PIN record layout (3 = hardware-bound). Null before setup. */
+  version: 2 | 3 | null;
+  hardware: PinHardware | null;
+  strongBox: boolean;
+  secureHardware: boolean;
+  /** Why the last upgrade attempt this session failed, if it did. */
+  upgradeIssue: string | null;
+}
+
+/** How the PIN-wrapped key is protected on this phone (diagnostics; reveals no secret). */
+export async function describePinProtection(): Promise<PinProtection> {
+  const stored = await readPinRecord().catch(() => null);
+  const hardware = stored ? recordHardware(stored.record) : null;
+  const info = hardware ? await pinHardwareInfo().catch(() => null) : null;
+  return {
+    version: stored ? stored.record.v : null,
+    hardware,
+    strongBox: info?.strongBox ?? false,
+    secureHardware: info?.secureHardware ?? false,
+    upgradeIssue: lastPinUpgradeIssue,
+  };
 }

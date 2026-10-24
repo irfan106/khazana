@@ -1,0 +1,10 @@
+{
+  "name": "hardware-key",
+  "version": "0.1.0",
+  "description": "HMAC with a non-exportable Android Keystore key, so PIN guesses need this device",
+  "main": "index.ts",
+  "license": "UNLICENSED",
+  "author": "Vaultlet",
+  "homepage": "https://github.com/irfan106/khazana",
+  "private": true
+}

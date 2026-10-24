@@ -69,6 +69,13 @@ export default function LockScreen() {
           setLockedUntil(Date.now() + result.lockedForMs);
           setMessage('Too many attempts.');
           break;
+        case 'hardware-key-unavailable':
+          // Not counted as a wrong PIN: without the phone's key we can't tell.
+          setTone('error');
+          setMessage(
+            "This phone's secure key for your PIN isn't available. Unlock with your fingerprint, or restore a backup.",
+          );
+          break;
         case 'biometric-invalidated':
           setBiometric(null);
           setMessage('Biometrics changed on this phone. Use your PIN, then re-enable in Settings.');
