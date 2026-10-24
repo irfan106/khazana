@@ -11,7 +11,14 @@ const APP_NAME = 'Vaultlet';
 const BUNDLE_ID = 'com.vaultlet.app';
 const SCHEME = 'vaultlet';
 
+// Local CLI runs default to the dev variant; release binaries never get dev tooling
+// regardless (see src/constants/config.ts IS_DEV_VARIANT).
 const VARIANT = process.env.APP_VARIANT ?? 'development';
+if (!['development', 'preview', 'production'].includes(VARIANT)) {
+  throw new Error(
+    'Unknown APP_VARIANT "' + VARIANT + '" (use development, preview or production).',
+  );
+}
 const IS_DEV = VARIANT === 'development';
 const IS_PREVIEW = VARIANT === 'preview';
 

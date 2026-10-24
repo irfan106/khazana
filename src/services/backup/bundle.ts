@@ -21,6 +21,7 @@ import {
   tidyDismissals,
 } from '../db/schema';
 import type { AppDatabase } from '../db/types';
+import { BackupError } from './format';
 
 /** Bump when the bundle shape changes; `parseBundle` must keep reading older versions. */
 export const BUNDLE_SCHEMA_VERSION = 7;
@@ -303,11 +304,32 @@ export const countBundle = (bundle: BackupBundle): BundleCounts => ({
   files: bundle.files.length,
 });
 
-/** File blobs live outside the database; the caller supplies how to read / write them. */
+/**
+ * File blobs live outside the database; the caller supplies how to read and write them.
+ * Restores write through a staging area so the database stays the source of truth:
+ * blobs are staged while the transaction runs and only go live once it has committed.
+ */
 export interface BundleFileIO {
   read(id: string, variant: 'original' | 'thumb'): Promise<string>;
-  write(file: BundleFile): void;
-  deleteAll(): void;
+  /** Starts a fresh staging area; `sweep` (replace) also drops blobs no row names. */
+  begin(sweep: boolean): void;
+  /** Seals a blob into the staging area. Throwing rolls the whole restore back. */
+  stage(file: BundleFile): void;
+  /** Drops everything staged (the restore didn't commit). */
+  discard(): void;
+  /** Moves staged blobs named in `liveIds` into the vault (see `settleStagedFiles`). */
+  settle(liveIds: ReadonlySet<string>): void;
+}
+
+/** Every file id the database knows about — what the vault's blobs should match. */
+export function liveFileIds(db: AppDatabase): Set<string> {
+  return new Set(
+    db
+      .select({ id: documentFiles.id })
+      .from(documentFiles)
+      .all()
+      .map((row) => row.id),
+  );
 }
 
 export async function collectBundle(
@@ -364,18 +386,45 @@ export type ImportMode = 'merge' | 'replace';
 
 /**
  * Merge: adds records whose id isn't already in the vault (existing ones win).
- * Replace: empties the vault first. Rows go in one transaction; blobs are written
- * after it commits, so a DB failure never leaves orphan files claiming to be valid.
+ * Replace: empties the vault first.
+ *
+ * Crash-safe: rows go in one transaction and the new blobs are staged inside it, so any
+ * failure before the commit (disk full, a bad file) leaves the old vault untouched. Old
+ * blobs are only removed after the commit, when the staged ones are moved in.
+ * Throws BackupError('files-pending') if that last step fails: the restore did happen,
+ * and the next unlock finishes moving the files.
  */
 export function applyBundle(
   db: AppDatabase,
   bundle: BackupBundle,
   mode: ImportMode,
-  io: Pick<BundleFileIO, 'write' | 'deleteAll'>,
+  io: Omit<BundleFileIO, 'read'>,
 ): BundleCounts {
   const added: BundleCounts = { accounts: 0, logins: 0, cards: 0, documents: 0, files: 0 };
-  const filesToWrite: BundleFile[] = [];
 
+  io.begin(mode === 'replace');
+  try {
+    importRows(db, bundle, mode, io, added);
+  } catch (error) {
+    io.discard();
+    throw error;
+  }
+
+  try {
+    io.settle(liveFileIds(db));
+  } catch {
+    throw new BackupError('files-pending');
+  }
+  return added;
+}
+
+function importRows(
+  db: AppDatabase,
+  bundle: BackupBundle,
+  mode: ImportMode,
+  io: Pick<BundleFileIO, 'stage'>,
+  added: BundleCounts,
+): void {
   db.transaction((tx) => {
     if (mode === 'replace') {
       tx.delete(entityTags).run();
@@ -512,7 +561,7 @@ export function applyBundle(
       if (fileIds.has(file.id) || !newDocumentIds.has(file.documentId)) continue;
       const { data: _data, thumb: _thumb, ...row } = file;
       tx.insert(documentFiles).values(row).run();
-      filesToWrite.push(file);
+      io.stage(file);
       added.files += 1;
     }
 
@@ -539,8 +588,4 @@ export function applyBundle(
       tx.insert(entityTags).values(link).onConflictDoNothing().run();
     }
   });
-
-  if (mode === 'replace') io.deleteAll();
-  for (const file of filesToWrite) io.write(file);
-  return added;
 }

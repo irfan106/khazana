@@ -90,12 +90,13 @@ export default function BundleDetailScreen() {
         });
         return;
       }
-      const { skipped } = await shareCopy(sources, {
+      const result = await shareCopy(sources, {
         title: bundle.name,
         label,
         asImage: false,
       });
-      if (skipped > 0) {
+      // Null: the identity check was cancelled; nothing was shared.
+      if (result && result.skipped > 0) {
         toast.show({ message: 'A password-protected PDF was left out.', tone: 'info' });
       }
     } catch {

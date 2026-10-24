@@ -7,12 +7,12 @@ import {
   hexToBytes,
   open,
   randomBytes,
-  requireSessionKey,
   seal,
   setSessionKey,
   utf8ToBytes,
   bytesToUtf8,
   VaultLockedError,
+  withSessionKey,
 } from '@/services/crypto';
 
 const FAST_KDF = { algorithm: 'scrypt', N: 2 ** 10, r: 8, p: 1 } as const;
@@ -97,18 +97,57 @@ describe('session key', () => {
 
   it('throws while locked', () => {
     expect(hasSessionKey()).toBe(false);
-    expect(() => requireSessionKey()).toThrow(VaultLockedError);
+    expect(() => withSessionKey(() => 1)).toThrow(VaultLockedError);
   });
 
-  it('stores a copy and wipes it on clear', () => {
+  it('stores its own copy of the key', () => {
     const dek = randomBytes(32);
+    const hex = bytesToHex(dek);
     setSessionKey(dek);
-    const held = requireSessionKey();
-    expect(bytesToHex(held)).toBe(bytesToHex(dek));
-    expect(held).not.toBe(dek);
-
+    dek.fill(0);
+    expect(withSessionKey(bytesToHex)).toBe(hex);
     clearSessionKey();
-    expect(Array.from(held).every((byte) => byte === 0)).toBe(true);
     expect(hasSessionKey()).toBe(false);
+  });
+
+  it('lends a copy that is wiped after use', () => {
+    setSessionKey(randomBytes(32));
+    let lent: Uint8Array | null = null;
+    withSessionKey((key) => {
+      lent = key;
+    });
+    expect(Array.from(lent!).every((byte) => byte === 0)).toBe(true);
+    // The session key itself is untouched.
+    expect(withSessionKey((key) => key.some((byte) => byte !== 0))).toBe(true);
+  });
+
+  it('wipes the copy if the callback throws', () => {
+    setSessionKey(randomBytes(32));
+    let lent: Uint8Array | null = null;
+    expect(() =>
+      withSessionKey((key) => {
+        lent = key;
+        throw new Error('boom');
+      }),
+    ).toThrow('boom');
+    expect(Array.from(lent!).every((byte) => byte === 0)).toBe(true);
+  });
+
+  it('keeps an async borrower copy intact when the vault locks mid-way', async () => {
+    const dek = randomBytes(32);
+    const hex = bytesToHex(dek);
+    setSessionKey(dek);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let lent: Uint8Array | null = null;
+    const work = withSessionKey(async (key) => {
+      lent = key;
+      await gate;
+      return bytesToHex(key);
+    });
+    clearSessionKey(); // locked while the borrower is waiting
+    release();
+    expect(await work).toBe(hex);
+    expect(Array.from(lent!).every((byte) => byte === 0)).toBe(true);
   });
 });

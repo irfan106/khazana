@@ -186,6 +186,7 @@ export function DocumentForm({
           onPdf={() => addCaptures(capture.pdf)}
           onRemove={removeItem}
           onCycleRole={cycleRole}
+          hideStoredScans={!!spec.hideScans}
         />
       </Section>
 

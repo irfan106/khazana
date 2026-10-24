@@ -7,8 +7,8 @@ import { type BiometricKeyKind, PinDots, PinPad } from '@/components/security';
 import { Button, fadeIn, riseIn, Screen, Sheet, Text, useTheme } from '@/design-system';
 import { usePinEntry } from '@/hooks/usePinEntry';
 import { useVault } from '@/hooks/useVault';
+import { useWipeAfterFailures } from '@/hooks/useWipeAfterFailures';
 import { PIN_LENGTH, type UnlockResult } from '@/services/auth';
-import { useSettingsStore, WIPE_AFTER_FAILURES } from '@/stores/settingsStore';
 
 function greeting(date = new Date()): string {
   const hour = date.getHours();
@@ -38,24 +38,24 @@ export default function LockScreen() {
   const [checking, setChecking] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [confirmWipe, setConfirmWipe] = useState(false);
-  const wipeAfterFailures = useSettingsStore((state) => state.wipeAfterFailures);
+  const { triesLeft, wipeIfDue } = useWipeAfterFailures();
 
   const applyFailure = useCallback(
     (result: Exclude<UnlockResult, { ok: true }>) => {
       switch (result.reason) {
         case 'wrong-pin': {
-          if (wipeAfterFailures && result.failed >= WIPE_AFTER_FAILURES) {
+          const untilWipe = triesLeft(result.failed);
+          if (untilWipe === 0) {
             // User-chosen self-destruct: erase keys, database and files.
-            void vault.wipe();
+            void wipeIfDue(result.failed);
             return;
           }
-          const untilWipe = WIPE_AFTER_FAILURES - result.failed;
           haptics.notify('error');
           setTone('error');
           setErrorKey((key) => key + 1);
           if (result.lockedForMs > 0) setLockedUntil(Date.now() + result.lockedForMs);
           setMessage(
-            wipeAfterFailures && untilWipe <= 3
+            untilWipe != null && untilWipe <= 3
               ? `Wrong PIN · ${untilWipe} more and Vaultlet erases everything`
               : result.lockedForMs > 0
                 ? 'Too many attempts.'
@@ -77,7 +77,7 @@ export default function LockScreen() {
           break;
       }
     },
-    [haptics, vault, wipeAfterFailures],
+    [haptics, triesLeft, wipeIfDue],
   );
 
   const tryBiometrics = useCallback(async () => {

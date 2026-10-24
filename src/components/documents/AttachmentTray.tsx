@@ -8,7 +8,7 @@ import { Button, fadeIn, fadeOut, Text, useTheme } from '@/design-system';
 import type { CaptureSource } from '@/hooks/useDocuments';
 import type { DocumentFile, DocumentFileRole } from '@/interfaces';
 
-import { SecureImage } from './SecureImage';
+import { HIDDEN_SCAN_BLUR, SecureImage } from './SecureImage';
 
 export type AttachmentItem =
   | { kind: 'stored'; key: string; file: DocumentFile }
@@ -22,6 +22,11 @@ interface AttachmentTrayProps {
   onPdf: () => void;
   onRemove: (item: AttachmentItem) => void;
   onCycleRole: (item: AttachmentItem) => void;
+  /**
+   * Blur saved scans of types that show the full number (Aadhaar, PAN, passport).
+   * New captures stay sharp: the user has just taken them.
+   */
+  hideStoredScans?: boolean;
 }
 
 const THUMB_WIDTH = 92;
@@ -36,6 +41,7 @@ export function AttachmentTray({
   onPdf,
   onRemove,
   onCycleRole,
+  hideStoredScans = false,
 }: AttachmentTrayProps) {
   const { colors, radius } = useTheme();
 
@@ -75,7 +81,11 @@ export function AttachmentTray({
                       </Text>
                     </View>
                   ) : item.kind === 'stored' ? (
-                    <SecureImage fileId={item.file.id} style={StyleSheet.absoluteFill} />
+                    <SecureImage
+                      fileId={item.file.id}
+                      blurRadius={hideStoredScans ? HIDDEN_SCAN_BLUR : undefined}
+                      style={StyleSheet.absoluteFill}
+                    />
                   ) : (
                     <Image
                       source={{ uri: item.source.uri }}

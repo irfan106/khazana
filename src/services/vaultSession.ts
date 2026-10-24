@@ -1,4 +1,5 @@
 import {
+  consumeGrant,
   createVault,
   destroyVaultKeys,
   ensureFreshInstallState,
@@ -7,11 +8,18 @@ import {
   onVaultLock,
   unlockWithBiometrics,
   unlockWithPin,
+  type StepUpGrant,
   type UnlockResult,
 } from './auth';
+import { settleInterruptedRestore } from './backup';
 import { flushSensitiveClipboard } from './clipboard/secureCopy';
-import { requireSessionKey } from './crypto';
-import { closeVaultDatabase, deleteVaultDatabase, openVaultDatabase } from './db/client';
+import { withSessionKey } from './crypto';
+import {
+  closeVaultDatabase,
+  deleteVaultDatabase,
+  openVaultDatabase,
+  vaultDatabaseExists,
+} from './db/client';
 import { cancelAllReminders } from './notifications/scheduler';
 import { deleteAllEncryptedFiles } from './storage/encryptedFileStore';
 import { purgeTempFiles } from './storage/tempFiles';
@@ -36,17 +44,22 @@ function installLockHooks() {
 /** Run once at app start. */
 export async function bootstrapVault(): Promise<VaultStatus> {
   installLockHooks();
-  await ensureFreshInstallState();
+  await ensureFreshInstallState(vaultDatabaseExists);
   purgeTempFiles();
   return (await isVaultInitialized()) ? 'locked' : 'needs-setup';
 }
 
 async function openDatabaseOrLock(): Promise<void> {
   try {
-    await openVaultDatabase(requireSessionKey());
+    await withSessionKey(openVaultDatabase);
   } catch (error) {
     lockVault();
     throw error;
+  }
+  try {
+    settleInterruptedRestore();
+  } catch {
+    // Left staged; the next unlock (or restore) tries again.
   }
 }
 
@@ -75,7 +88,16 @@ export function lockVaultSession(): void {
   lockVault();
 }
 
-/** Irreversible: deletes database, files and keys. */
+/** Erase from inside the unlocked app: needs a 'vault.erase' step-up grant. */
+export async function eraseVault(grant: StepUpGrant | null): Promise<void> {
+  consumeGrant(grant, 'vault.erase');
+  await wipeVault();
+}
+
+/**
+ * Irreversible: deletes database, files and keys. Ungated — for the lock screen's
+ * "Forgot PIN" and wipe-after-N, where the PIN is by definition unavailable.
+ */
 export async function wipeVault(): Promise<void> {
   lockVault();
   deleteVaultDatabase();

@@ -10,7 +10,7 @@ import { maskIdNumber } from '@/utils/documentNumbers';
 
 import { DOCUMENT_ICONS, DocumentTypeIcon } from './DocumentTypeIcon';
 import { ExpiryBadge } from './ExpiryBadge';
-import { SecureImage } from './SecureImage';
+import { HIDDEN_SCAN_BLUR, SecureImage } from './SecureImage';
 
 interface DocumentTileProps {
   document: DocumentRecord;
@@ -21,7 +21,10 @@ interface DocumentTileProps {
 
 const PREVIEW_RATIO = 0.68;
 
-/** Grid tile: decrypted thumbnail (or accent art), type, title, masked number, expiry. */
+/**
+ * Grid tile: decrypted thumbnail (or accent art), type, title, masked number, expiry.
+ * Thumbnails of types whose scans show the full number are blurred.
+ */
 export function DocumentTile({ document, cover, width, onPress }: DocumentTileProps) {
   const { colors, radius, shadows } = useTheme();
   const spec = DOCUMENT_TYPES[document.type];
@@ -55,7 +58,13 @@ export function DocumentTile({ document, cover, width, onPress }: DocumentTilePr
         ]}
       >
         {cover?.hasThumbnail ? (
-          <SecureImage fileId={cover.id} variant="thumb" style={StyleSheet.absoluteFill} />
+          <SecureImage
+            fileId={cover.id}
+            variant="thumb"
+            // Aadhaar / PAN / passport scans show the full number; keep them unreadable here.
+            blurRadius={spec.hideScans ? HIDDEN_SCAN_BLUR : undefined}
+            style={StyleSheet.absoluteFill}
+          />
         ) : (
           <AccentArt
             accent={spec.accent}

@@ -1,27 +1,48 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { X } from 'lucide-react-native';
+import { Eye, X } from 'lucide-react-native';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PdfView, ZoomableImage } from '@/components/documents';
-import { FILE_ROLE_LABELS } from '@/constants/documentTypes';
+import { DOCUMENT_TYPES, FILE_ROLE_LABELS } from '@/constants/documentTypes';
 import { fadeIn, Text } from '@/design-system';
+import { useConfirmIdentity } from '@/hooks/useConfirmIdentity';
 import { useDocument, useDocumentFiles, useDocumentImage } from '@/hooks/useDocuments';
+import { isScanRevealed } from '@/stores/scanRevealStore';
 
 const BAR_HEIGHT = 56;
 
-/** Full-screen viewer on black: pinch-zoom images, scrollable PDFs. */
+/**
+ * Full-screen viewer on black: pinch-zoom images, scrollable PDFs. Scans that show the
+ * full number open only straight after a reveal on the detail screen; otherwise they
+ * stay covered (and undecrypted) until the same check passes here.
+ */
 export default function DocumentFileViewer() {
   const { id, fileId } = useLocalSearchParams<{ id: string; fileId: string }>();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const document = useDocument(id);
+  const confirmIdentity = useConfirmIdentity();
+  // Decided once on open, so the scan doesn't vanish mid-zoom when the reveal expires.
+  const [shown, setShown] = useState(() => !!id && isScanRevealed(id));
   const { data: files } = useDocumentFiles(id);
   const file = files?.find((candidate) => candidate.id === fileId);
   const isPdf = file?.mime === 'application/pdf';
-  const { data: imageUri } = useDocumentImage(file && !isPdf ? file.id : undefined, 'original');
+  const covered = !!document && !!DOCUMENT_TYPES[document.type].hideScans && !shown;
+  const { data: imageUri } = useDocumentImage(
+    file && !isPdf && !covered ? file.id : undefined,
+    'original',
+  );
+
+  const reveal = async () => {
+    if (!document) return;
+    if (await confirmIdentity(`Show your ${DOCUMENT_TYPES[document.type].label} scans`)) {
+      setShown(true);
+    }
+  };
 
   const viewHeight = height - insets.top - insets.bottom - BAR_HEIGHT;
 
@@ -52,7 +73,21 @@ export default function DocumentFileViewer() {
       </View>
 
       <Animated.View entering={fadeIn()} style={styles.stage}>
-        {file && isPdf ? (
+        {covered ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Show this scan"
+            onPress={() => void reveal()}
+            style={styles.cover}
+          >
+            <View style={styles.coverIcon}>
+              <Eye size={24} color="#FFFFFF" strokeWidth={1.8} />
+            </View>
+            <Text variant="label" style={styles.light}>
+              Tap to show
+            </Text>
+          </Pressable>
+        ) : file && isPdf ? (
           <PdfView
             file={file}
             name={document?.title ?? 'Document'}
@@ -82,4 +117,14 @@ const styles = StyleSheet.create({
   light: { color: '#FFFFFF' },
   muted: { color: 'rgba(255,255,255,0.6)' },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  cover: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 32 },
+  coverIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth * 2,
+    borderColor: 'rgba(255,255,255,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

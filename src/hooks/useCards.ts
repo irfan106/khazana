@@ -4,10 +4,9 @@ import { useCallback, useMemo } from 'react';
 import { detectCardDesign } from '@/constants/cardDesigns';
 
 import type { CardSecret, CardSummary, CardUpdate, NewCardInput } from '@/interfaces';
-import { confirmEveryTime, confirmWithBiometrics, getBiometricCapability } from '@/services/auth';
 import { repositories } from '@/services/repositories';
 import { useSessionStore } from '@/stores/sessionStore';
-import { useSettingsStore } from '@/stores/settingsStore';
+import { useRevealGate } from './useStepUp';
 
 export const cardKeys = {
   all: ['cards'] as const,
@@ -58,21 +57,18 @@ export function useCardMutations() {
 }
 
 /**
- * Full number + CVV on explicit user action. Asks for biometrics first when the
- * "reveal requires auth" setting is on. Never cached in React Query.
+ * Full number + CVV on explicit user action, behind the reveal gate (while "Confirm
+ * before revealing" is on). Never cached in React Query.
  */
 export function useCardSecret() {
-  const revealRequiresAuth = useSettingsStore((state) => state.revealRequiresAuth);
+  const revealGate = useRevealGate();
 
   return useCallback(
     async (id: string, reason = 'Reveal card details'): Promise<CardSecret | null> => {
-      if (revealRequiresAuth) {
-        const capability = await getBiometricCapability();
-        if (capability.available && !(await confirmWithBiometrics(reason))) return null;
-      }
+      if (!(await revealGate(reason))) return null;
       return repositories().cards.getSecret(id);
     },
-    [revealRequiresAuth],
+    [revealGate],
   );
 }
 
@@ -112,10 +108,15 @@ export function useCardLookMatches() {
   return { count: matches.length, apply };
 }
 
-/** ATM / card PIN (null when not verified). Asks for biometrics every time, whatever the settings say. */
+/** ATM / card PIN (null when not verified). Asks every time, whatever the settings say. */
 export function useCardPin() {
-  return useCallback(async (id: string, reason: string): Promise<string | null> => {
-    if (!(await confirmEveryTime(reason))) return null;
-    return repositories().cards.getPin(id) ?? '';
-  }, []);
+  const revealGate = useRevealGate();
+
+  return useCallback(
+    async (id: string, reason: string): Promise<string | null> => {
+      if (!(await revealGate(reason, { always: true }))) return null;
+      return repositories().cards.getPin(id) ?? '';
+    },
+    [revealGate],
+  );
 }

@@ -8,11 +8,11 @@ import type {
   LoginUpdate,
   NewLoginInput,
 } from '@/interfaces';
-import { confirmEveryTime } from '@/services/auth';
 import { generatePassword } from '@/services/crypto';
 import { repositories } from '@/services/repositories';
 import { useSessionStore } from '@/stores/sessionStore';
 import type { PasswordOptions } from '@/utils/passwords';
+import { useRevealGate } from './useStepUp';
 
 export const loginKeys = {
   all: ['logins'] as const,
@@ -68,12 +68,17 @@ export function useLoginMutations() {
   return { create, update, remove };
 }
 
-/** Password + notes. Asks for biometrics every time, whatever the settings say. */
+/** Password + notes. Asks every time, whatever the settings say. */
 export function useLoginSecret() {
-  return useCallback(async (id: string, reason: string): Promise<LoginSecret | null> => {
-    if (!(await confirmEveryTime(reason))) return null;
-    return repositories().logins.getSecret(id);
-  }, []);
+  const revealGate = useRevealGate();
+
+  return useCallback(
+    async (id: string, reason: string): Promise<LoginSecret | null> => {
+      if (!(await revealGate(reason, { always: true }))) return null;
+      return repositories().logins.getSecret(id);
+    },
+    [revealGate],
+  );
 }
 
 export function useGeneratePassword() {

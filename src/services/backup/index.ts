@@ -2,12 +2,16 @@ import * as DocumentPicker from 'expo-document-picker';
 import { Directory, File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
+import { consumeGrant, type StepUpGrant } from '../auth/policy';
 import { base64ToBytes, bytesToBase64, wipeBytes } from '../crypto';
 import { getDatabase } from '../db/client';
 import {
-  deleteAllEncryptedFiles,
+  beginStaging,
+  discardStagedFiles,
+  hasStagedFiles,
   readEncryptedFile,
-  writeEncryptedFileAs,
+  settleStagedFiles,
+  stageEncryptedFileAs,
 } from '../storage/encryptedFileStore';
 import { deleteCaptureFile, deleteTempFile, writeTempFile } from '../storage/tempFiles';
 import {
@@ -18,6 +22,7 @@ import {
   collectBundle,
   countBundle,
   type ImportMode,
+  liveFileIds,
   parseBundle,
 } from './bundle';
 import { BackupError, decryptBackup, encryptBackup, looksLikeBackup } from './format';
@@ -35,14 +40,19 @@ const vaultFileIO: BundleFileIO = {
     wipeBytes(bytes);
     return base64;
   },
-  write(file) {
+  begin: beginStaging,
+  stage(file) {
     const data = base64ToBytes(file.data);
     const thumb = file.thumb ? base64ToBytes(file.thumb) : undefined;
-    writeEncryptedFileAs(file.id, data, thumb);
-    wipeBytes(data);
-    if (thumb) wipeBytes(thumb);
+    try {
+      stageEncryptedFileAs(file.id, data, thumb);
+    } finally {
+      wipeBytes(data);
+      if (thumb) wipeBytes(thumb);
+    }
   },
-  deleteAll: deleteAllEncryptedFiles,
+  discard: discardStagedFiles,
+  settle: settleStagedFiles,
 };
 
 function backupFileName(now = new Date()): string {
@@ -64,7 +74,9 @@ async function buildBackup(passphrase: string) {
 }
 
 /**
- * Encrypts the whole vault with the passphrase.
+ * Encrypts the whole vault with the passphrase. Needs an 'export.backup' step-up grant
+ * (the vault PIN): a backup carries every secret, so it is gated at least as strongly
+ * as revealing any single one.
  * - folder: the user picks a folder (Android Storage Access Framework) and the file is
  *   written there directly, so we know it really was saved.
  * - share: hands the file to the share sheet (Drive, Files, send to self); the temp
@@ -73,7 +85,9 @@ async function buildBackup(passphrase: string) {
 export async function exportBackup(
   passphrase: string,
   destination: BackupDestination,
+  grant: StepUpGrant | null,
 ): Promise<ExportResult> {
+  consumeGrant(grant, 'export.backup');
   if (destination === 'folder') {
     let folder: Directory;
     try {
@@ -129,6 +143,23 @@ export async function openBackup(bytes: Uint8Array, passphrase: string): Promise
 
 export { countBundle };
 
-export function restoreBackup(bundle: BackupBundle, mode: ImportMode): BundleCounts {
-  return applyBundle(getDatabase(), bundle, mode, vaultFileIO);
+/**
+ * Restores into the open vault. Crash-safe: see `applyBundle`. Replacing the vault
+ * needs a 'restore.replace' step-up grant; merging only adds.
+ */
+export function restoreBackup(
+  bundle: BackupBundle,
+  mode: ImportMode,
+  grant?: StepUpGrant | null,
+): BundleCounts {
+  if (mode === 'replace') consumeGrant(grant, 'restore.replace');
+  const db = getDatabase();
+  // A restore that was cut short earlier is finished before a new one starts.
+  settleStagedFiles(liveFileIds(db));
+  return applyBundle(db, bundle, mode, vaultFileIO);
+}
+
+/** Finishes a restore that was interrupted after its records committed. Run on unlock. */
+export function settleInterruptedRestore(): void {
+  if (hasStagedFiles()) settleStagedFiles(liveFileIds(getDatabase()));
 }

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FormSkeleton } from '@/components/common';
 import { MaskEditor, ShareLabel } from '@/components/documents';
 import { DOCUMENT_TYPES, FILE_ROLE_LABELS } from '@/constants/documentTypes';
 import {
@@ -21,6 +22,7 @@ import {
 } from '@/design-system';
 import { useShareCopy, useSuggestMasks } from '@/hooks/useDocumentSharing';
 import { useDocument, useDocumentFiles } from '@/hooks/useDocuments';
+import { useDocumentScreenGate } from '@/hooks/useDocumentScreenGate';
 import { useScreenProtection } from '@/hooks/useScreenProtection';
 import type { DocumentFile } from '@/interfaces';
 import type { MaskRect } from '@/utils/masking';
@@ -39,6 +41,8 @@ export default function ShareDocumentScreen() {
   const toast = useToast();
   const { colors } = useTheme();
   const document = useDocument(id);
+  // The pages here show the full number until masked: same check as revealing them.
+  const { allowed, checked } = useDocumentScreenGate(id, document, 'Share');
   const { data: files = [] } = useDocumentFiles(id);
   const suggestMasks = useSuggestMasks();
   const shareCopy = useShareCopy();
@@ -96,11 +100,13 @@ export default function ShareDocumentScreen() {
 
   // Look for the number once the pages are known, if hiding it is on.
   useEffect(() => {
-    if (!hideNumber || !canHideNumber || images.length === 0 || searched.current) return;
+    if (!allowed || !hideNumber || !canHideNumber || images.length === 0 || searched.current) {
+      return;
+    }
     searched.current = true;
     void findNumber(images);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hideNumber, canHideNumber, images.length]);
+  }, [allowed, hideNumber, canHideNumber, images.length]);
 
   const toggleHideNumber = (next: boolean) => {
     setHideNumber(next);
@@ -129,7 +135,7 @@ export default function ShareDocumentScreen() {
     setSharing(true);
     setDrawingOn(null);
     try {
-      const { skipped } = await shareCopy(
+      const result = await shareCopy(
         [
           {
             pages: included.map((file) => ({ file, masks: boxes[file.id] ?? [] })),
@@ -137,8 +143,10 @@ export default function ShareDocumentScreen() {
           },
         ],
         { title: document.title, label, asImage: canBePhoto && !asPdf },
+        { confirmed: checked },
       );
-      if (skipped > 0) {
+      // Null: the identity check was cancelled; nothing was shared.
+      if (result && result.skipped > 0) {
         toast.show({ message: 'A password-protected PDF was left out.', tone: 'info' });
       }
     } catch {
@@ -157,6 +165,20 @@ export default function ShareDocumentScreen() {
         : "Couldn't find the number on the scan. Draw over it yourself below.";
 
   if (!document) return <Screen>{null}</Screen>;
+  if (!allowed) {
+    return (
+      <Screen padded={false} contentStyle={styles.screen}>
+        <View style={styles.header}>
+          <IconButton icon={X} accessibilityLabel="Close" onPress={() => router.back()} />
+          <Text variant="headline" numberOfLines={1} style={styles.title}>
+            Share a copy
+          </Text>
+          <View style={styles.spacer} />
+        </View>
+        <FormSkeleton />
+      </Screen>
+    );
+  }
 
   return (
     <Screen padded={false} contentStyle={styles.screen}>

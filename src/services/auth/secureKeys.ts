@@ -2,11 +2,14 @@ import * as SecureStore from 'expo-secure-store';
 
 /** Keychain / Keystore item names. Versioned so the layout can migrate later. */
 export const SECURE_KEYS = {
-  /** scrypt salt for the PIN KEK (hex). */
+  /**
+   * The PIN-wrapped DEK as one record (JSON: salt, KDF params, sealed DEK), so a PIN
+   * change is a single atomic write.
+   */
+  pinWrap: 'vaultlet.v2.pin',
+  /** v1 layout: the same three values as separate items. Migrated on the next unlock. */
   pinSalt: 'vaultlet.v1.pin.salt',
-  /** KDF params used for the PIN KEK (JSON). */
   pinKdf: 'vaultlet.v1.pin.kdf',
-  /** DEK sealed with the PIN KEK (hex). */
   dekPinWrapped: 'vaultlet.v1.dek.pin',
   /** DEK stored behind biometric authentication (hex). */
   dekBiometric: 'vaultlet.v1.dek.bio',

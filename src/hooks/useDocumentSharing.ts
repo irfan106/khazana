@@ -7,6 +7,8 @@ import { withExternalActivity } from '@/services/externalActivity';
 import { repositories } from '@/services/repositories';
 import { useSessionStore } from '@/stores/sessionStore';
 
+import { useRevealGate } from './useStepUp';
+
 export type { PageEdit, ShareSource } from '@/services/documents';
 
 export const bundleKeys = { all: ['bundles'] as const };
@@ -86,12 +88,25 @@ export function useSuggestMasks() {
   );
 }
 
-/** Builds the masked / labelled copy and opens the share sheet without tripping auto-lock. */
+/**
+ * Builds the masked / labelled copy and opens the share sheet without tripping auto-lock.
+ * The copy leaves the phone unencrypted (and the scan shows the full number unless it
+ * was hidden), so it goes through the same reveal check as showing a number. Null when
+ * that check is cancelled. `confirmed`: the screen already passed that check on opening
+ * (useDocumentScreenGate), so don't ask twice.
+ */
 export function useShareCopy() {
+  const revealGate = useRevealGate();
   return useCallback(
-    (sources: ShareSource[], options: { title: string; label: string; asImage: boolean }) =>
-      withExternalActivity(() => shareDocumentsCopy(sources, options)),
-    [],
+    async (
+      sources: ShareSource[],
+      options: { title: string; label: string; asImage: boolean },
+      { confirmed = false }: { confirmed?: boolean } = {},
+    ): Promise<{ skipped: number } | null> => {
+      if (!confirmed && !(await revealGate(`Share a copy of ${options.title}`))) return null;
+      return withExternalActivity(() => shareDocumentsCopy(sources, options));
+    },
+    [revealGate],
   );
 }
 

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { X } from 'lucide-react-native';
 import { StyleSheet, View } from 'react-native';
 
+import { FormSkeleton } from '@/components/common';
 import { DocumentForm } from '@/components/documents';
 import { IconButton, Screen, SCREEN_GUTTER, Text, useToast } from '@/design-system';
 import {
@@ -10,6 +11,7 @@ import {
   useDocumentFiles,
   useDocumentMutations,
 } from '@/hooks/useDocuments';
+import { useDocumentScreenGate } from '@/hooks/useDocumentScreenGate';
 import { documentToForm, toNewDocumentInput } from '@/validation/documentSchema';
 
 export default function EditDocumentScreen() {
@@ -18,6 +20,8 @@ export default function EditDocumentScreen() {
   const document = useDocument(id);
   const { data: files } = useDocumentFiles(id);
   const { update } = useDocumentMutations();
+  // Editing shows the full number and the scans: same check as revealing them.
+  const { allowed } = useDocumentScreenGate(id, document, 'Edit');
 
   return (
     <Screen padded={false} contentStyle={styles.content}>
@@ -26,7 +30,7 @@ export default function EditDocumentScreen() {
         <Text variant="headline">Edit document</Text>
         <View style={styles.spacer} />
       </View>
-      {document && files && (
+      {document && files && allowed ? (
         <DocumentForm
           initialValues={documentToForm(document)}
           editing
@@ -54,6 +58,8 @@ export default function EditDocumentScreen() {
             }
           }}
         />
+      ) : (
+        <FormSkeleton />
       )}
     </Screen>
   );

@@ -18,6 +18,8 @@ import {
 import { withExternalActivity } from '@/services/externalActivity';
 import { useSettingsStore } from '@/stores/settingsStore';
 
+import { useStepUp } from './useStepUp';
+
 export type {
   BackupBundle,
   BackupDestination,
@@ -31,30 +33,45 @@ export function backupErrorReason(error: unknown): BackupErrorReason | null {
   return error instanceof BackupError ? error.reason : null;
 }
 
+const NO_COUNTS: BundleCounts = { accounts: 0, logins: 0, cards: 0, documents: 0, files: 0 };
+
 /** Export / import of encrypted `.vaultlet` backups. */
 export function useBackup() {
   const queryClient = useQueryClient();
   const setLastBackupAt = useSettingsStore((state) => state.setLastBackupAt);
+  const stepUp = useStepUp();
 
+  /** Asks for the vault PIN first; `saved: false` when cancelled at any step. */
   const exportBackupFile = useCallback(
     async (passphrase: string, destination: BackupDestination): Promise<ExportResult> => {
-      const result = await withExternalActivity(() => exportBackup(passphrase, destination));
+      const grant = await stepUp('export.backup', 'Back up everything in your vault');
+      if (!grant) return { counts: NO_COUNTS, saved: false };
+      const result = await withExternalActivity(() => exportBackup(passphrase, destination, grant));
       if (result.saved) setLastBackupAt(new Date().toISOString());
       return result;
     },
-    [setLastBackupAt],
+    [setLastBackupAt, stepUp],
   );
 
   const pickFile = useCallback(() => withExternalActivity(pickBackupFile), []);
 
+  /** Replacing asks for the vault PIN first; null when cancelled. */
   const restore = useCallback(
-    async (bundle: BackupBundle, mode: ImportMode): Promise<BundleCounts> => {
-      const added = restoreBackup(bundle, mode);
-      // Everything may have changed; reminders resync when the lists refetch.
-      await queryClient.invalidateQueries();
-      return added;
+    async (bundle: BackupBundle, mode: ImportMode): Promise<BundleCounts | null> => {
+      const grant =
+        mode === 'replace'
+          ? await stepUp('restore.replace', 'Replace your vault with this backup')
+          : null;
+      if (mode === 'replace' && !grant) return null;
+      try {
+        return restoreBackup(bundle, mode, grant);
+      } finally {
+        // Everything may have changed (even when only the files are still pending);
+        // reminders resync when the lists refetch.
+        await queryClient.invalidateQueries();
+      }
     },
-    [queryClient],
+    [queryClient, stepUp],
   );
 
   return { exportBackupFile, pickFile, open: openBackup, restore, count: countBundle };

@@ -5,6 +5,9 @@ import { StyleSheet, View } from 'react-native';
 import { useTheme } from '@/design-system';
 import { useDocumentImage } from '@/hooks/useDocuments';
 
+/** Blur for scans that show the full number (DocumentTypeSpec.hideScans) until revealed. */
+export const HIDDEN_SCAN_BLUR = 40;
+
 interface SecureImageProps {
   fileId: string;
   variant?: 'original' | 'thumb';
@@ -12,6 +15,8 @@ interface SecureImageProps {
   style?: StyleProp<ViewStyle>;
   /** Shown while decrypting; defaults to a sunken fill. */
   placeholder?: React.ReactNode;
+  /** Blurs the image (hidden scans show only as a soft preview). */
+  blurRadius?: number;
 }
 
 /**
@@ -24,6 +29,7 @@ export function SecureImage({
   contentFit = 'cover',
   style,
   placeholder,
+  blurRadius,
 }: SecureImageProps) {
   const { colors } = useTheme();
   const { data } = useDocumentImage(fileId, variant);
@@ -35,6 +41,7 @@ export function SecureImage({
           source={{ uri: data }}
           cachePolicy="none"
           contentFit={contentFit}
+          blurRadius={blurRadius}
           transition={180}
           style={StyleSheet.absoluteFill}
           accessibilityIgnoresInvertColors

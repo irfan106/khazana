@@ -39,7 +39,7 @@ import {
 } from '@/hooks/useBackup';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { formatLongDate } from '@/utils/dates';
-import { passphraseStrength, STRENGTH_LABELS } from '@/utils/passphrase';
+import { MIN_BACKUP_STRENGTH, passphraseStrength, STRENGTH_LABELS } from '@/utils/passphrase';
 
 const NUDGE_DAYS = 30;
 
@@ -50,6 +50,8 @@ const ERROR_MESSAGES: Record<string, string> = {
   'unsupported-version': 'This backup was made by a newer version of Vaultlet.',
   'wrong-passphrase': 'Wrong passphrase, or the file is damaged.',
   'invalid-contents': 'This backup is damaged and can’t be restored.',
+  'weak-passphrase': 'Pick a harder passphrase: four random words work well.',
+  'files-pending': 'Restored. Some files will finish loading the next time you unlock.',
 };
 
 function lastBackupLabel(iso: string | null): { text: string; stale: boolean } {
@@ -85,7 +87,8 @@ export default function BackupScreen() {
 
   const strength = passphraseStrength(passphrase, MIN_PASSPHRASE_LENGTH);
   const mismatch = confirm.length > 0 && confirm !== passphrase;
-  const canExport = strength > 0 && confirm === passphrase;
+  const strongEnough = strength >= MIN_BACKUP_STRENGTH;
+  const canExport = strongEnough && confirm === passphrase;
 
   const runExport = async (destination: BackupDestination) => {
     setExportStep('working');
@@ -146,6 +149,11 @@ export default function BackupScreen() {
     setImportState({ step: 'working' });
     try {
       const added = await backup.restore(bundle, mode);
+      if (!added) {
+        // Cancelled the PIN prompt: back to the choice, nothing changed.
+        setImportState({ step: 'preview', bundle });
+        return;
+      }
       toast.show({
         message:
           mode === 'replace'
@@ -155,7 +163,14 @@ export default function BackupScreen() {
       });
       setImportState({ step: 'idle' });
       setConfirmReplace(false);
-    } catch {
+    } catch (error) {
+      if (backupErrorReason(error) === 'files-pending') {
+        // The records are in; only moving some files in is left for the next unlock.
+        toast.show({ message: ERROR_MESSAGES['files-pending']!, tone: 'info' });
+        setImportState({ step: 'idle' });
+        setConfirmReplace(false);
+        return;
+      }
       toast.show({ message: "Couldn't restore. Nothing was changed.", tone: 'error' });
       setImportState({ step: 'preview', bundle });
     }
@@ -223,7 +238,11 @@ export default function BackupScreen() {
                 secureTextEntry
                 autoCapitalize="none"
                 autoCorrect={false}
-                helper={`At least ${MIN_PASSPHRASE_LENGTH} characters. A few random words work well.`}
+                helper={
+                  passphrase.length > 0 && !strongEnough
+                    ? 'Too easy to guess. Try four random words, like “mango kettle orbit fern”.'
+                    : 'Four or more random words work well.'
+                }
               />
               {passphrase.length > 0 && (
                 <View style={styles.strength}>

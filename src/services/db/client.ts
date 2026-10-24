@@ -1,5 +1,6 @@
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
+import { File } from 'expo-file-system';
 import * as SQLite from 'expo-sqlite';
 
 import { bytesToHex } from '../crypto';
@@ -73,6 +74,18 @@ export function closeVaultDatabase(): void {
 }
 
 /** Irreversible. Closes and deletes the database file. */
+/** Whether the encrypted database file is on disk (opened or not). */
+export function vaultDatabaseExists(): boolean {
+  try {
+    // A plain path on Android (filesDir/SQLite); File wants a URI.
+    const directory = String(SQLite.defaultDatabaseDirectory);
+    const uri = directory.startsWith('/') ? `file://${directory}` : directory;
+    return new File(uri, DATABASE_NAME).exists;
+  } catch {
+    return false;
+  }
+}
+
 export function deleteVaultDatabase(): void {
   closeVaultDatabase();
   try {

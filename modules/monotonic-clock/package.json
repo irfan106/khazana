@@ -1,0 +1,10 @@
+{
+  "name": "monotonic-clock",
+  "version": "0.1.0",
+  "description": "Time since boot (sleep included) and a per-boot id, for timers the wall clock can't skip",
+  "main": "index.ts",
+  "license": "UNLICENSED",
+  "author": "Vaultlet",
+  "homepage": "https://github.com/irfan106/khazana",
+  "private": true
+}

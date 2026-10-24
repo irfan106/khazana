@@ -42,6 +42,7 @@ import {
   useDocuments,
 } from '@/hooks/useDocuments';
 import { useSecureCopy } from '@/hooks/useSecureCopy';
+import { useScanRevealStore } from '@/stores/scanRevealStore';
 import { formatLongDate, parseDisplayDate } from '@/utils/dates';
 import { formatAadhaar } from '@/utils/documentNumbers';
 
@@ -64,12 +65,21 @@ export default function DocumentDetailScreen() {
 
   const [revealed, setRevealed] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const revealScans = useScanRevealStore((state) => state.reveal);
+  const hideScans = useScanRevealStore((state) => state.hide);
 
   useEffect(() => {
     if (!revealed) return;
     const timer = setTimeout(() => setRevealed(false), REVEAL_SECONDS * 1000);
     return () => clearTimeout(timer);
   }, [revealed]);
+
+  // The full-screen viewer only shows these scans while this reveal is live.
+  useEffect(() => {
+    if (!id) return;
+    if (revealed) revealScans(id, REVEAL_SECONDS * 1000);
+    else hideScans(id);
+  }, [hideScans, id, revealScans, revealed]);
 
   if (!document) {
     return <Screen>{null}</Screen>;
@@ -86,12 +96,16 @@ export default function DocumentDetailScreen() {
         : `XXXX XXXX ${number.slice(-4)}`
       : number;
 
-  const toggleReveal = async () => {
-    if (revealed) return setRevealed(false);
-    if (await confirmIdentity(`Show ${spec.number.label}`)) {
+  const reveal = async (reason: string) => {
+    if (await confirmIdentity(reason)) {
       haptics.impact('light');
       setRevealed(true);
     }
+  };
+
+  const toggleReveal = async () => {
+    if (revealed) return setRevealed(false);
+    await reveal(`Show ${spec.number.label}`);
   };
 
   const copyNumber = async () => {
@@ -145,6 +159,8 @@ export default function DocumentDetailScreen() {
             <DocumentGallery
               files={files}
               width={galleryWidth}
+              hidden={!!spec.hideScans && !revealed}
+              onReveal={() => void reveal(`Show your ${spec.label} scans`)}
               onOpen={(file) =>
                 router.push({
                   pathname: '/documents/[id]/file/[fileId]',

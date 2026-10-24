@@ -8,12 +8,11 @@ import type {
   BankAccountUpdate,
   NewBankAccountInput,
 } from '@/interfaces';
-import { confirmEveryTime, confirmWithBiometrics, getBiometricCapability } from '@/services/auth';
 import { repositories } from '@/services/repositories';
 import { useSessionStore } from '@/stores/sessionStore';
-import { useSettingsStore } from '@/stores/settingsStore';
 
 import { cardKeys } from './useCards';
+import { useRevealGate } from './useStepUp';
 
 export const accountKeys = {
   all: ['accounts'] as const,
@@ -59,26 +58,28 @@ export function useAccountMutations() {
   return { create, update, remove };
 }
 
-/** Account number + login IDs, behind the usual "reveal requires auth" setting. */
+/** Account number + login IDs, behind the reveal gate ("Confirm before revealing"). */
 export function useAccountSecret() {
-  const revealRequiresAuth = useSettingsStore((state) => state.revealRequiresAuth);
+  const revealGate = useRevealGate();
 
   return useCallback(
     async (id: string, reason: string): Promise<BankAccountSecret | null> => {
-      if (revealRequiresAuth) {
-        const capability = await getBiometricCapability();
-        if (capability.available && !(await confirmWithBiometrics(reason))) return null;
-      }
+      if (!(await revealGate(reason))) return null;
       return repositories().accounts.getSecret(id);
     },
-    [revealRequiresAuth],
+    [revealGate],
   );
 }
 
-/** MPIN + UPI PIN. Asks for biometrics every time, whatever the settings say. */
+/** MPIN + UPI PIN. Asks every time, whatever the settings say. */
 export function useAccountPins() {
-  return useCallback(async (id: string, reason: string): Promise<BankAccountPins | null> => {
-    if (!(await confirmEveryTime(reason))) return null;
-    return repositories().accounts.getPins(id);
-  }, []);
+  const revealGate = useRevealGate();
+
+  return useCallback(
+    async (id: string, reason: string): Promise<BankAccountPins | null> => {
+      if (!(await revealGate(reason, { always: true }))) return null;
+      return repositories().accounts.getPins(id);
+    },
+    [revealGate],
+  );
 }

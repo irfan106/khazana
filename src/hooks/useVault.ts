@@ -15,16 +15,20 @@ import {
   lockVaultSession,
   setupVault,
   unlockVaultWithBiometrics,
+  eraseVault,
   unlockVaultWithPin,
   wipeVault,
 } from '@/services/vaultSession';
 import { useSessionStore } from '@/stores/sessionStore';
+
+import { useStepUp } from './useStepUp';
 
 /** Vault lifecycle for screens: status + actions that keep the session store in sync. */
 export function useVault() {
   const status = useSessionStore((state) => state.status);
   const setStatus = useSessionStore((state) => state.setStatus);
   const queryClient = useQueryClient();
+  const stepUp = useStepUp();
 
   const bootstrap = useCallback(async () => {
     setStatus(await bootstrapVault());
@@ -66,11 +70,25 @@ export function useVault() {
     setStatus('locked');
   }, [queryClient, setStatus]);
 
+  /**
+   * Ungated: "Forgot PIN" on the lock screen, and the erase-after-N-wrong-PINs rule
+   * wherever the PIN is checked (see useWipeAfterFailures).
+   */
   const wipe = useCallback(async () => {
     await wipeVault();
     queryClient.clear();
     setStatus('needs-setup');
   }, [queryClient, setStatus]);
+
+  /** Erase from inside the app: asks for the vault PIN first. False when cancelled. */
+  const erase = useCallback(async (): Promise<boolean> => {
+    const grant = await stepUp('vault.erase', 'Erase everything in Vaultlet');
+    if (!grant) return false;
+    await eraseVault(grant);
+    queryClient.clear();
+    setStatus('needs-setup');
+    return true;
+  }, [queryClient, setStatus, stepUp]);
 
   return {
     status,
@@ -81,6 +99,7 @@ export function useVault() {
     unlockWithBiometrics,
     lock,
     wipe,
+    erase,
     changePin,
     enableBiometrics: enableBiometricUnlock,
     disableBiometrics: disableBiometricUnlock,

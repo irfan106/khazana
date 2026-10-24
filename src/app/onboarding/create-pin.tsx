@@ -9,6 +9,7 @@ import { fadeIn, fadeOut, riseIn, Screen, Text, useTheme } from '@/design-system
 import { usePinEntry } from '@/hooks/usePinEntry';
 import { useVault } from '@/hooks/useVault';
 import { PIN_LENGTH } from '@/services/auth';
+import { isTrivialPin } from '@/utils/pin';
 
 type Step = 'create' | 'confirm' | 'saving';
 
@@ -24,6 +25,12 @@ export default function CreatePinScreen() {
   const handleComplete = useCallback(
     async (pin: string) => {
       if (step === 'create') {
+        if (isTrivialPin(pin)) {
+          haptics.notify('error');
+          setErrorKey((key) => key + 1);
+          setError('That PIN is easy to guess. Avoid repeats and runs like 123456.');
+          return;
+        }
         firstPin.current = pin;
         setError(null);
         setStep('confirm');

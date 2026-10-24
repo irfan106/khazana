@@ -56,23 +56,3 @@ export async function getBiometricCapability(): Promise<BiometricCapability> {
     label: labelFor(kind),
   };
 }
-
-/** One-off confirmation (e.g. before revealing a card number). Does not touch keys. */
-export async function confirmWithBiometrics(prompt: string): Promise<boolean> {
-  const result = await LocalAuthentication.authenticateAsync({
-    promptMessage: prompt,
-    disableDeviceFallback: false,
-    cancelLabel: 'Cancel',
-  });
-  return result.success;
-}
-
-/**
- * Stricter gate for PINs: always asks, whatever the reveal setting, falling back to
- * the phone's screen lock. Passes without a prompt only when the phone has no lock.
- */
-export async function confirmEveryTime(prompt: string): Promise<boolean> {
-  const level = await LocalAuthentication.getEnrolledLevelAsync();
-  if (level === LocalAuthentication.SecurityLevel.NONE) return true;
-  return confirmWithBiometrics(prompt);
-}

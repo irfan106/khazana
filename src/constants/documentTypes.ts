@@ -52,11 +52,17 @@ export interface DocumentTypeSpec {
   /** Suggested attachment slots; any document can also hold extra pages. */
   sides: DocumentFileRole[];
   fields: ExtraFieldSpec[];
+  /**
+   * Its scans show the full number (Aadhaar, PAN, passport), so they stay blurred on the
+   * detail screen until revealed, behind the same check as the number.
+   */
+  hideScans?: boolean;
 }
 
 export const DOCUMENT_TYPES: Record<DocumentType, DocumentTypeSpec> = {
   aadhaar: {
     type: 'aadhaar',
+    hideScans: true,
     label: 'Aadhaar',
     shortLabel: 'Aadhaar',
     hint: '12-digit UIDAI number',
@@ -85,6 +91,7 @@ export const DOCUMENT_TYPES: Record<DocumentType, DocumentTypeSpec> = {
   },
   pan: {
     type: 'pan',
+    hideScans: true,
     label: 'PAN card',
     shortLabel: 'PAN',
     hint: 'Permanent Account Number',
@@ -115,6 +122,7 @@ export const DOCUMENT_TYPES: Record<DocumentType, DocumentTypeSpec> = {
   },
   passport: {
     type: 'passport',
+    hideScans: true,
     label: 'Passport',
     shortLabel: 'Passport',
     hint: 'Travel document',

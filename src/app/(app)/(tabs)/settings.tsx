@@ -58,6 +58,7 @@ import { useCardLookMatches } from '@/hooks/useCards';
 import { useActiveProfile } from '@/hooks/useProfiles';
 import { useTidySuggestions } from '@/hooks/useTidyUp';
 import { useNotificationPermission } from '@/hooks/useReminders';
+import { useSecuritySettingGate } from '@/hooks/useStepUp';
 import { useVault } from '@/hooks/useVault';
 import type { BiometricCapability } from '@/services/auth';
 import {
@@ -108,6 +109,7 @@ export default function SettingsScreen() {
   const { profiles } = useActiveProfile();
   const vault = useVault();
   const settings = useSettingsStore();
+  const confirmSecurityChange = useSecuritySettingGate();
   const notificationPermission = useNotificationPermission();
   const [capability, setCapability] = useState<BiometricCapability | null>(null);
   const [biometricOn, setBiometricOn] = useState(false);
@@ -142,6 +144,10 @@ export default function SettingsScreen() {
       : 'On';
 
   const toggleBiometrics = async (next: boolean) => {
+    // Either way it changes who can open the vault: a fingerprint someone else added
+    // to the phone would unlock it too.
+    const reason = next ? `Turn on ${method} unlock` : `Turn off ${method} unlock`;
+    if (!(await confirmSecurityChange(reason))) return;
     if (!next) {
       await vault.disableBiometrics();
       setBiometricOn(false);
@@ -171,10 +177,28 @@ export default function SettingsScreen() {
     }
   };
 
+  /** Turning one of these off weakens the vault, so it needs the vault PIN. */
+  const guardedOff =
+    (setter: (value: boolean) => void, reason: string) => async (next: boolean) => {
+      if (!next && !(await confirmSecurityChange(reason))) return;
+      setter(next);
+    };
+
+  /** Waiting longer (to lock, to clear the clipboard) weakens the vault too; shorter is free. */
+  const guardedRaise =
+    <T extends number>(current: T, setter: (value: T) => void, reason: string) =>
+    async (next: T) => {
+      if (next > current && !(await confirmSecurityChange(reason))) return;
+      setter(next);
+    };
+
   const erase = async () => {
     setErasing(true);
     try {
-      await vault.wipe();
+      if (!(await vault.erase())) {
+        setErasing(false);
+        return;
+      }
       settings.setLastBackupAt(null);
       settings.clearRecentSearches();
     } catch {
@@ -218,7 +242,10 @@ export default function SettingsScreen() {
         <SettingsRow icon={Eye} label="Confirm before revealing">
           <Switch
             value={settings.revealRequiresAuth}
-            onValueChange={settings.setRevealRequiresAuth}
+            onValueChange={guardedOff(
+              settings.setRevealRequiresAuth,
+              'Stop asking before showing numbers',
+            )}
             accessibilityLabel="Confirm before revealing"
           />
         </SettingsRow>
@@ -237,7 +264,10 @@ export default function SettingsScreen() {
             <SettingsRow icon={ShieldCheck} label="Block screenshots">
               <Switch
                 value={settings.blockScreenshots}
-                onValueChange={settings.setBlockScreenshots}
+                onValueChange={guardedOff(
+                  settings.setBlockScreenshots,
+                  'Allow screenshots of Vaultlet',
+                )}
                 accessibilityLabel="Block screenshots"
               />
             </SettingsRow>
@@ -252,7 +282,10 @@ export default function SettingsScreen() {
             <SettingsRow icon={Bomb} label={`Erase after ${WIPE_AFTER_FAILURES} wrong PINs`}>
               <Switch
                 value={settings.wipeAfterFailures}
-                onValueChange={settings.setWipeAfterFailures}
+                onValueChange={guardedOff(
+                  settings.setWipeAfterFailures,
+                  'Stop erasing after wrong PINs',
+                )}
                 accessibilityLabel={`Erase after ${WIPE_AFTER_FAILURES} wrong PINs`}
               />
             </SettingsRow>
@@ -405,7 +438,11 @@ export default function SettingsScreen() {
         description="Lock Vaultlet this long after it leaves the screen."
         options={AUTO_LOCK_OPTIONS}
         value={settings.autoLockSeconds}
-        onChange={settings.setAutoLockSeconds}
+        onChange={guardedRaise(
+          settings.autoLockSeconds,
+          settings.setAutoLockSeconds,
+          'Lock Vaultlet later',
+        )}
         onClose={closePicker}
       />
       <OptionSheet
@@ -414,7 +451,11 @@ export default function SettingsScreen() {
         description="Copied card and ID numbers are wiped from the clipboard after this long."
         options={CLIPBOARD_OPTIONS}
         value={settings.clipboardClearSeconds}
-        onChange={settings.setClipboardClearSeconds}
+        onChange={guardedRaise(
+          settings.clipboardClearSeconds,
+          settings.setClipboardClearSeconds,
+          'Keep copied numbers longer',
+        )}
         onClose={closePicker}
       />
       <OptionSheet

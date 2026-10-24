@@ -2,7 +2,13 @@
  * @jest-environment node
  */
 import type { NewCardInput } from '@/interfaces';
-import { applyBundle, collectBundle, parseBundle, type BundleFile } from '@/services/backup/bundle';
+import {
+  applyBundle,
+  collectBundle,
+  liveFileIds,
+  parseBundle,
+  type BundleFile,
+} from '@/services/backup/bundle';
 import {
   BackupError,
   decryptBackup,
@@ -49,18 +55,46 @@ const card: NewCardInput = {
 };
 
 const FILE_ID = '0b5c7c1e-1111-4a2b-9c3d-123456789abc';
+const STALE_ID = '9f9f9f9f-2222-4a2b-9c3d-123456789abc';
 
-/** In-memory stand-in for the encrypted file store. */
+/**
+ * In-memory stand-in for the encrypted file store, with the same staging rules:
+ * staged blobs go live on settle only if the database names them; a sweep drops
+ * live blobs it doesn't.
+ */
 function memoryIO(initial: Record<string, string> = {}) {
   const store = new Map(Object.entries(initial));
+  let staged: Map<string, string> | null = null;
+  let sweep = false;
+  const idOf = (key: string) => key.split(':')[0]!;
   return {
     store,
-    read: async (id: string, variant: 'original' | 'thumb') => store.get(`${id}:${variant}`) ?? '',
-    write: (file: BundleFile) => {
-      store.set(`${file.id}:original`, file.data);
-      if (file.thumb) store.set(`${file.id}:thumb`, file.thumb);
+    get staged() {
+      return staged;
     },
-    deleteAll: () => store.clear(),
+    /** Set to make staging fail on the nth file (1-based), like a full disk. */
+    failOnStage: 0,
+    read: async (id: string, variant: 'original' | 'thumb') => store.get(`${id}:${variant}`) ?? '',
+    begin(withSweep: boolean) {
+      staged = new Map();
+      sweep = withSweep;
+    },
+    stage(file: BundleFile) {
+      if (!staged) throw new Error('not staging');
+      if (this.failOnStage > 0 && staged.size + 1 >= this.failOnStage) throw new Error('disk full');
+      staged.set(`${file.id}:original`, file.data);
+      if (file.thumb) staged.set(`${file.id}:thumb`, file.thumb);
+    },
+    discard() {
+      staged = null;
+    },
+    settle(liveIds: ReadonlySet<string>) {
+      if (!staged) return;
+      for (const [key, value] of staged) if (liveIds.has(idOf(key))) store.set(key, value);
+      if (sweep)
+        for (const key of [...store.keys()]) if (!liveIds.has(idOf(key))) store.delete(key);
+      staged = null;
+    },
   };
 }
 
@@ -128,6 +162,11 @@ describe('backup format', () => {
 
   it('refuses short passphrases and absurd KDF params', async () => {
     await expect(encryptBackup({}, 'short', FAST)).rejects.toThrow();
+    for (const weak of ['password', '12345678', 'aaaaaaaa', 'qwertyui']) {
+      await expect(encryptBackup({}, weak, FAST)).rejects.toMatchObject({
+        reason: 'weak-passphrase',
+      });
+    }
     // A crafted header asking for an out-of-range cost is refused before any KDF runs.
     const bytes = await encryptBackup({}, PASSPHRASE, FAST);
     const crafted = Buffer.from(
@@ -209,7 +248,7 @@ describe('backup bundle', () => {
   it('replace wipes the vault first', async () => {
     seed(source.db);
     const bundle = await collectBundle(source.db, memoryIO({ [`${FILE_ID}:original`]: 'AAAA' }));
-    const io = memoryIO({ 'stale:original': 'old' });
+    const io = memoryIO({ [`${STALE_ID}:original`]: 'old' });
     createCardRepository(target.db).create({
       ...card,
       nickname: 'Will vanish',
@@ -222,7 +261,47 @@ describe('backup bundle', () => {
         .list()
         .map((c) => c.nickname),
     ).toEqual(['Regalia']);
-    expect(io.store.has('stale:original')).toBe(false);
+    expect(io.store.has(`${STALE_ID}:original`)).toBe(false);
+    expect(io.store.get(`${FILE_ID}:original`)).toBe('AAAA');
+  });
+
+  it('leaves the old vault intact when writing a file fails mid-restore', async () => {
+    seed(source.db);
+    const bundle = await collectBundle(source.db, memoryIO({ [`${FILE_ID}:original`]: 'AAAA' }));
+    const io = memoryIO({ [`${STALE_ID}:original`]: 'old' });
+    createCardRepository(target.db).create({
+      ...card,
+      nickname: 'Still here',
+      pan: '5500000000000004',
+    });
+    io.failOnStage = 1;
+
+    expect(() => applyBundle(target.db, bundle, 'replace', io)).toThrow('disk full');
+    expect(
+      createCardRepository(target.db)
+        .list()
+        .map((c) => c.nickname),
+    ).toEqual(['Still here']);
+    expect(createDocumentRepository(target.db).list()).toHaveLength(0);
+    expect(io.store.get(`${STALE_ID}:original`)).toBe('old');
+    expect(io.staged).toBeNull();
+  });
+
+  it('reports pending files when moving them in fails after the commit', async () => {
+    seed(source.db);
+    const bundle = await collectBundle(source.db, memoryIO({ [`${FILE_ID}:original`]: 'AAAA' }));
+    const io = memoryIO();
+    const settle = io.settle.bind(io);
+    io.settle = () => {
+      throw new Error('killed');
+    };
+
+    expect(() => applyBundle(target.db, bundle, 'merge', io)).toThrow(
+      expect.objectContaining({ reason: 'files-pending' }),
+    );
+    // The records are in, and the staged file is still there for the next unlock.
+    expect(createDocumentRepository(target.db).list()).toHaveLength(1);
+    settle(liveFileIds(target.db));
     expect(io.store.get(`${FILE_ID}:original`)).toBe('AAAA');
   });
 

@@ -1,14 +1,23 @@
 import * as Clipboard from 'expo-clipboard';
 import QuickCrypto from 'react-native-quick-crypto';
 
-import { setSensitiveString } from '../../../modules/secure-clipboard';
+import {
+  clearSensitiveString,
+  clearsNatively,
+  setSensitiveString,
+} from '../../../modules/secure-clipboard';
 
 /**
- * Copies a sensitive value and clears it after `clearAfterSeconds` —
- * but only if the clipboard still holds our value (never wipe something the user copied since).
- * Only a SHA-256 digest of the value is retained for that comparison.
- * The copy itself is marked sensitive (Android: hidden from the clipboard preview;
- * iOS: local-only, so it never syncs to a Mac/iPad, and it expires on its own).
+ * Copies a sensitive value and clears it after `clearAfterSeconds`, never wiping
+ * something the user copied since (as far as the OS lets us tell).
+ *
+ * The native side does the clearing (modules/secure-clipboard): on Android a main-
+ * looper timer that still fires with the app in the background — where a JS timer
+ * can't read the clipboard to check it — and iOS's own clip expiry. The copy is also
+ * marked sensitive (Android: hidden from the clipboard preview; iOS: local-only).
+ *
+ * Builds without the native clear fall back to a JS timer that compares a SHA-256
+ * digest of the value (only works while the app is in front).
  */
 let pending: { timer: ReturnType<typeof setTimeout>; digest: string } | null = null;
 
@@ -28,6 +37,8 @@ async function clearIfStillOurs(digest: string): Promise<void> {
 export async function copySensitive(value: string, clearAfterSeconds: number): Promise<void> {
   await setSensitiveString(value, clearAfterSeconds);
   if (pending) clearTimeout(pending.timer);
+  pending = null;
+  if (clearsNatively) return;
   const digest = digestOf(value);
   pending = {
     digest,
@@ -40,6 +51,10 @@ export async function copySensitive(value: string, clearAfterSeconds: number): P
 
 /** Clears a pending sensitive copy immediately (e.g. on vault lock). */
 export async function flushSensitiveClipboard(): Promise<void> {
+  if (clearsNatively) {
+    await clearSensitiveString().catch(() => false);
+    return;
+  }
   if (!pending) return;
   clearTimeout(pending.timer);
   const { digest } = pending;

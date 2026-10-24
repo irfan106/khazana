@@ -2,7 +2,9 @@ import { wipeBytes } from './encoding';
 
 /**
  * Holds the Data Encryption Key (DEK) for the unlocked session.
- * Module-private: never exported raw to UI, never stored in zustand, never logged.
+ * Module-private: the live buffer never leaves this file. Callers borrow a copy through
+ * `withSessionKey`, so locking (which wipes the live key) can never zero a key that an
+ * in-flight operation is still using.
  */
 let sessionDek: Uint8Array | null = null;
 
@@ -18,10 +20,26 @@ export function setSessionKey(dek: Uint8Array): void {
   sessionDek = new Uint8Array(dek);
 }
 
-/** Returns the live DEK. Callers must not retain it beyond the current operation. */
-export function requireSessionKey(): Uint8Array {
+/**
+ * Runs `borrow` with a private copy of the DEK and wipes the copy afterwards (once the
+ * returned promise settles, for async work). Throws VaultLockedError while locked.
+ * `borrow` must not keep the key beyond its own run.
+ */
+export function withSessionKey<T>(borrow: (dek: Uint8Array) => T): T {
   if (!sessionDek) throw new VaultLockedError();
-  return sessionDek;
+  const copy = new Uint8Array(sessionDek);
+  let result: T;
+  try {
+    result = borrow(copy);
+  } catch (error) {
+    wipeBytes(copy);
+    throw error;
+  }
+  if (result instanceof Promise) {
+    return result.finally(() => wipeBytes(copy)) as T;
+  }
+  wipeBytes(copy);
+  return result;
 }
 
 export function hasSessionKey(): boolean {
