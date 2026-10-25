@@ -75,6 +75,42 @@ const config = {
       'android.permission.READ_EXTERNAL_STORAGE',
       'android.permission.WRITE_EXTERNAL_STORAGE',
       'android.permission.SYSTEM_ALERT_WINDOW',
+      // Pulled in by libraries for features Vaultlet doesn't use.
+      'android.permission.ACTIVITY_RECOGNITION', // expo-sensors pedometer
+      'android.permission.DOWNLOAD_WITHOUT_NOTIFICATION', // react-native-blob-util
+      'com.google.android.c2dm.permission.RECEIVE', // push (reminders are local)
+      'com.google.android.finsky.permission.BIND_GET_INSTALL_REFERRER_SERVICE', // expo-application
+      // expo-screen-capture's screenshot listener (Android 13); we only block capture.
+      // The image picker uses the system photo picker, which needs no permission.
+      'android.permission.READ_MEDIA_IMAGES',
+      'android.permission.READ_APP_BADGE',
+      'com.anddoes.launcher.permission.UPDATE_COUNT',
+      'com.android.launcher.permission.INSTALL_SHORTCUT',
+      'com.android.launcher.permission.READ_SETTINGS',
+      'com.android.launcher.permission.UNINSTALL_SHORTCUT',
+      'com.android.launcher.permission.WRITE_SETTINGS',
+      'com.htc.launcher.permission.READ_SETTINGS',
+      'com.htc.launcher.permission.UPDATE_SHORTCUT',
+      'com.huawei.android.launcher.permission.CHANGE_BADGE',
+      'com.huawei.android.launcher.permission.READ_SETTINGS',
+      'com.huawei.android.launcher.permission.WRITE_SETTINGS',
+      'com.majeur.launcher.permission.UPDATE_BADGE',
+      'com.oppo.launcher.permission.READ_SETTINGS',
+      'com.oppo.launcher.permission.WRITE_SETTINGS',
+      'com.sec.android.provider.badge.permission.READ',
+      'com.sec.android.provider.badge.permission.WRITE',
+      'com.sonyericsson.home.permission.BROADCAST_BADGE',
+      'com.sonymobile.home.permission.PROVIDER_INSERT_BADGE',
+      'me.everything.badger.permission.BADGE_COUNT_READ',
+      'me.everything.badger.permission.BADGE_COUNT_WRITE',
+      // Release builds are fully offline (links open in the browser); dev needs Metro.
+      ...(IS_DEV
+        ? []
+        : [
+            'android.permission.INTERNET',
+            'android.permission.ACCESS_NETWORK_STATE',
+            'android.permission.ACCESS_WIFI_STATE',
+          ]),
     ],
     predictiveBackGestureEnabled: false,
   },
@@ -125,7 +161,31 @@ const config = {
     'react-native-blob-util',
     '@config-plugins/react-native-pdf',
     // SDK defaults for min SDK / deployment target; override here only if a library needs it.
-    'expo-build-properties',
+    [
+      'expo-build-properties',
+      {
+        android: {
+          // Every phone from the last ~7 years; drops 32-bit ARM and the emulator ABIs.
+          buildArchs: ['arm64-v8a'],
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          // Libraries reached from native code (JNI / reflection) that ship no keep rules.
+          extraProguardRules: [
+            '-keep class expo.modules.cardocr.** { *; }',
+            '-keep class expo.modules.hardwarekey.** { *; }',
+            '-keep class expo.modules.monotonicclock.** { *; }',
+            '-keep class expo.modules.secureclipboard.** { *; }',
+            '-keep class com.margelo.nitro.** { *; }',
+            '-keep class com.shopify.reactnative.skia.** { *; }',
+            '-keep class org.wonday.pdf.** { *; }',
+            '-keep class io.legere.pdfiumandroid.** { *; }',
+            '-keep class com.github.barteksc.pdfviewer.** { *; }',
+            '-keep class com.ReactNativeBlobUtil.** { *; }',
+            '-keep class com.documentscanner.** { *; }',
+          ].join('\n'),
+        },
+      },
+    ],
   ],
 
   experiments: {
