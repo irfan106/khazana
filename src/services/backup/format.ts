@@ -109,10 +109,12 @@ export async function encryptBackup(
   payload: unknown,
   passphrase: string,
   params: KdfParams = BACKUP_KDF_PARAMS,
+  /** The owner's names (people, card / ID holders): a passphrase built from them is weak. */
+  names: readonly string[] = [],
 ): Promise<Uint8Array> {
   if (passphrase.length < MIN_PASSPHRASE_LENGTH) throw new Error('Passphrase too short.');
   // Backups sit in Drive or email, open to unlimited offline guessing.
-  if (!isStrongBackupPassphrase(passphrase, MIN_PASSPHRASE_LENGTH)) {
+  if (!isStrongBackupPassphrase(passphrase, MIN_PASSPHRASE_LENGTH, names)) {
     throw new BackupError('weak-passphrase');
   }
   const salt = randomBytes(SALT_LENGTH);

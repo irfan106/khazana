@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import {
   type BackupBundle,
@@ -17,7 +17,12 @@ import {
 } from '@/services/backup';
 import { withExternalActivity } from '@/services/externalActivity';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { vaultNames } from '@/utils/passphrase';
 
+import { useAccounts } from './useAccounts';
+import { useCards } from './useCards';
+import { useDocuments } from './useDocuments';
+import { useProfiles } from './useProfiles';
 import { useStepUp } from './useStepUp';
 
 export type {
@@ -74,5 +79,23 @@ export function useBackup() {
     [queryClient, stepUp],
   );
 
-  return { exportBackupFile, pickFile, open: openBackup, restore, count: countBundle };
+  // The owner's names: the passphrase meter treats a passphrase built from them as weak,
+  // the same check the export itself enforces.
+  const { data: profiles = [] } = useProfiles();
+  const { data: cards = [] } = useCards();
+  const { data: documents = [] } = useDocuments();
+  const { data: accounts = [] } = useAccounts();
+  const ownerNames = useMemo(
+    () => vaultNames(profiles, cards, documents, accounts),
+    [profiles, cards, documents, accounts],
+  );
+
+  return {
+    exportBackupFile,
+    pickFile,
+    open: openBackup,
+    restore,
+    count: countBundle,
+    ownerNames,
+  };
 }

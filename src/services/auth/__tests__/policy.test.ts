@@ -55,6 +55,13 @@ beforeEach(async () => {
 });
 
 describe('step-up policy', () => {
+  it('a grant earned before a lock is refused after it (RR-01)', async () => {
+    const result = await stepUpWithPin('vault.erase', PIN, at(1_000));
+    if (!result.ok) throw new Error('PIN step-up failed');
+    vault.lockVault();
+    expect(() => consumeGrant(result.grant, 'vault.erase')).toThrow(StepUpRequiredError);
+  });
+
   it('needs the vault PIN for whole-vault and security actions', async () => {
     for (const action of [
       'export.backup',

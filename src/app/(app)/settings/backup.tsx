@@ -85,7 +85,7 @@ export default function BackupScreen() {
   const [unlocking, setUnlocking] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
 
-  const strength = passphraseStrength(passphrase, MIN_PASSPHRASE_LENGTH);
+  const strength = passphraseStrength(passphrase, MIN_PASSPHRASE_LENGTH, backup.ownerNames);
   const mismatch = confirm.length > 0 && confirm !== passphrase;
   const strongEnough = strength >= MIN_BACKUP_STRENGTH;
   const canExport = strongEnough && confirm === passphrase;

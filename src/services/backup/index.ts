@@ -3,7 +3,7 @@ import { Directory, File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { consumeGrant, type StepUpGrant } from '../auth/policy';
-import { base64ToBytes, bytesToBase64, wipeBytes } from '../crypto';
+import { BACKUP_KDF_PARAMS, base64ToBytes, bytesToBase64, wipeBytes } from '../crypto';
 import { getDatabase } from '../db/client';
 import {
   beginStaging,
@@ -14,6 +14,7 @@ import {
   stageEncryptedFileAs,
 } from '../storage/encryptedFileStore';
 import { deleteCaptureFile, deleteTempFile, writeTempFile } from '../storage/tempFiles';
+import { vaultNames } from '../../utils/passphrase';
 import {
   applyBundle,
   type BackupBundle,
@@ -70,7 +71,11 @@ export interface ExportResult {
 
 async function buildBackup(passphrase: string) {
   const bundle = await collectBundle(getDatabase(), vaultFileIO);
-  return { counts: countBundle(bundle), bytes: await encryptBackup(bundle, passphrase) };
+  const names = vaultNames(bundle.profiles, bundle.cards, bundle.documents, bundle.accounts);
+  return {
+    counts: countBundle(bundle),
+    bytes: await encryptBackup(bundle, passphrase, BACKUP_KDF_PARAMS, names),
+  };
 }
 
 /**

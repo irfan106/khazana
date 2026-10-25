@@ -1,4 +1,4 @@
-import { isStrongBackupPassphrase, passphraseStrength } from '../passphrase';
+import { isStrongBackupPassphrase, passphraseStrength, vaultNames } from '../passphrase';
 
 describe('passphraseStrength', () => {
   it('scores short as 0 and grows with length and variety', () => {
@@ -44,6 +44,52 @@ describe('backup passphrase policy', () => {
       'Mango-Rickshaw7',
       'Purple-Mango-Rickshaw-42!',
     ]) {
+      expect([strong, isStrongBackupPassphrase(strong)]).toEqual([strong, true]);
+    }
+  });
+});
+
+describe("RR-03: repeats, famous phrases and the owner's names", () => {
+  it('repeating a word or a block adds nothing', () => {
+    for (const weak of [
+      'password password password password',
+      'vaultlet vaultlet vaultlet',
+      'mango mango mango mango mango',
+      'irfan1990irfan1990',
+      'Kettle-Kettle-Kettle-Kettle',
+    ]) {
+      expect([weak, isStrongBackupPassphrase(weak)]).toEqual([weak, false]);
+    }
+  });
+
+  it('famous passphrases are weak however they are written', () => {
+    for (const weak of [
+      'correct horse battery staple',
+      'Correct-Horse-Battery-Staple',
+      'the quick brown fox jumps over the lazy dog',
+    ]) {
+      expect([weak, passphraseStrength(weak)]).toEqual([weak, 1]);
+    }
+  });
+
+  it("is weak when built from the owner's names, fine otherwise", () => {
+    const names = vaultNames(
+      [{ name: 'Me' }, { name: 'Priya S Nair' }],
+      [{ holderName: 'MOHAMMED IRFAN' }],
+      [{ holderName: null }],
+    );
+    expect(names).toEqual(['Me', 'Priya S Nair', 'MOHAMMED IRFAN']);
+    for (const weak of ['Mohammed@Irfan', 'Irfan.Priya.2024', 'priya nair mohammed']) {
+      expect([weak, isStrongBackupPassphrase(weak, 8, names)]).toEqual([weak, false]);
+    }
+    // Same passphrase, someone else's vault: still acceptable.
+    expect(isStrongBackupPassphrase('Mohammed@Irfan')).toBe(true);
+    // A name inside an otherwise strong passphrase is fine.
+    expect(isStrongBackupPassphrase('priya mango kettle orbit fern', 8, names)).toBe(true);
+  });
+
+  it('distinct random words stay strong', () => {
+    for (const strong of ['mango kettle orbit fern', 'Purple-Mango-Rickshaw-42!']) {
       expect([strong, isStrongBackupPassphrase(strong)]).toEqual([strong, true]);
     }
   });

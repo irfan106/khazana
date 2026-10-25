@@ -506,3 +506,20 @@ describe('backup bundle v7', () => {
     expect(old?.profiles).toEqual([]);
   });
 });
+
+describe('backup passphrase is checked by the service (RR-03)', () => {
+  it("refuses a passphrase built from the owner's names, accepts it for someone else", async () => {
+    await expect(
+      encryptBackup({ a: 1 }, 'Mohammed@Irfan', FAST, ['MOHAMMED IRFAN']),
+    ).rejects.toMatchObject({ reason: 'weak-passphrase' });
+    await expect(encryptBackup({ a: 1 }, 'Mohammed@Irfan', FAST)).resolves.toBeInstanceOf(
+      Uint8Array,
+    );
+  });
+
+  it('refuses repeated words', async () => {
+    await expect(encryptBackup({ a: 1 }, 'vaultlet vaultlet vaultlet', FAST)).rejects.toMatchObject(
+      { reason: 'weak-passphrase' },
+    );
+  });
+});

@@ -2,7 +2,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 
 import { randomId } from '../crypto';
 import type { ClockReading } from './lockout';
-import { readVaultClock, type UnlockFailure, verifyVaultPin } from './vault';
+import { onVaultLock, readVaultClock, type UnlockFailure, verifyVaultPin } from './vault';
 
 /**
  * Step-up authentication: one place that decides what proof each sensitive action
@@ -52,6 +52,9 @@ export class StepUpRequiredError extends Error {
 }
 
 const grants = new Map<string, { action: StepUpAction; expiresAt: number }>();
+
+// A grant belongs to the session that earned it: locking drops every unused one.
+onVaultLock(() => grants.clear());
 
 function issue(action: StepUpAction): StepUpGrant {
   const now = Date.now();

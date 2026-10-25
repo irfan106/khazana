@@ -64,6 +64,64 @@ const COMMON = new Set([
   'google',
 ]);
 
+/**
+ * Passphrases made famous by comics, films and slogans — in every guess list, however
+ * long. Compared after lower-casing and dropping separators.
+ */
+const FAMOUS = new Set([
+  'correcthorsebatterystaple',
+  'thequickbrownfoxjumpsoverthelazydog',
+  'maytheforcebewithyou',
+  'tobeornottobe',
+  'hakunamatata',
+  'opensesame',
+  'letmeinplease',
+  'iloveindia',
+  'satyamevajayate',
+  'vandemataram',
+  'jaihind',
+]);
+
+/**
+ * The part of a passphrase that adds anything: each word once (case aside), and a
+ * string that only repeats a shorter one ("irfan1990irfan1990") as that shorter one.
+ */
+function uniqueContent(value: string): string {
+  const seen = new Set<string>();
+  const words = value
+    .trim()
+    .split(/\s+/)
+    .filter((word) => {
+      const key = word.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  const joined = words.join(' ');
+  const lower = joined.toLowerCase();
+  for (let size = 1; size <= lower.length / 2; size++) {
+    if (lower.length % size === 0 && lower.slice(0, size).repeat(lower.length / size) === lower) {
+      return joined.slice(0, size);
+    }
+  }
+  return joined;
+}
+
+/**
+ * Mostly made of the owner's own names (from the vault: people, card / ID holders) —
+ * the first thing anyone who knows them would try. Fewer than 6 other letters left.
+ */
+function isMostlyNames(value: string, names: readonly string[]): boolean {
+  let rest = value.toLowerCase().replace(/[^a-z]/g, '');
+  if (!rest) return false;
+  for (const name of names) {
+    for (const token of name.toLowerCase().split(/[^a-z]+/)) {
+      if (token.length >= 3) rest = rest.split(token).join('');
+    }
+  }
+  return rest.length < 6;
+}
+
 /** Rows people slide along: keyboards, the alphabet, digits — both directions. */
 const RUNS = ['abcdefghijklmnopqrstuvwxyz', '01234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 const RUN_TEXT = [...RUNS, ...RUNS.map((run) => [...run].reverse().join(''))];
@@ -98,30 +156,58 @@ function runShare(value: string): number {
 
 /**
  * Rough strength estimate for passphrases and passwords: length matters most, then
- * variety. Common passwords, keyboard or alphabet runs, digits only (dates, phone
- * numbers) and very few distinct characters are always weak.
+ * variety — both judged on the unique content, so repeating a word adds nothing.
+ * Common or famous phrases, keyboard or alphabet runs, digits only (dates, phone
+ * numbers), very few distinct characters and the owner's own `names` are always weak.
  */
-export function passphraseStrength(value: string, minLength = 8): PassphraseStrength {
+export function passphraseStrength(
+  value: string,
+  minLength = 8,
+  names: readonly string[] = [],
+): PassphraseStrength {
   if (value.length < minLength) return 0;
+  const unique = uniqueContent(value);
   if (
-    isCommon(value) ||
-    runShare(value) > 0.5 ||
-    /^\d+$/.test(value) ||
-    new Set(normalise(value)).size < 5
+    unique.length < minLength ||
+    isCommon(unique) ||
+    FAMOUS.has(normalise(value)) ||
+    FAMOUS.has(normalise(unique)) ||
+    isMostlyNames(value, names) ||
+    runShare(unique) > 0.5 ||
+    /^\d+$/.test(unique) ||
+    new Set(normalise(unique)).size < 5
   ) {
     return 1;
   }
-  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(value)).length;
-  const words = value.trim().split(/\s+/).length;
+  const classes = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((re) => re.test(unique)).length;
+  const words = unique.split(/\s+/).length;
   let score = 0;
-  if (value.length >= 10) score += 1;
-  if (value.length >= 14) score += 1;
-  if (value.length >= 20 || words >= 4) score += 1;
+  if (unique.length >= 10) score += 1;
+  if (unique.length >= 14) score += 1;
+  if (unique.length >= 20 || words >= 4) score += 1;
   if (classes >= 3) score += 1;
-  if (/(.)\1{2,}/.test(value) || runShare(value) > 0) score -= 1;
+  if (/(.)\1{2,}/.test(unique) || runShare(unique) > 0) score -= 1;
   return Math.min(Math.max(score, 1), 4) as PassphraseStrength;
 }
 
 /** True when `value` may protect a backup (see MIN_BACKUP_STRENGTH). */
-export const isStrongBackupPassphrase = (value: string, minLength = 8) =>
-  passphraseStrength(value, minLength) >= MIN_BACKUP_STRENGTH;
+export const isStrongBackupPassphrase = (
+  value: string,
+  minLength = 8,
+  names: readonly string[] = [],
+) => passphraseStrength(value, minLength, names) >= MIN_BACKUP_STRENGTH;
+
+/** Name parts the owner's passphrase shouldn't be built from (people, card / ID holders). */
+export function vaultNames(
+  ...groups: readonly (readonly { name?: string | null; holderName?: string | null }[])[]
+): string[] {
+  const names = new Set<string>();
+  for (const group of groups) {
+    for (const item of group) {
+      for (const value of [item.name, item.holderName]) {
+        if (value && value.trim()) names.add(value.trim());
+      }
+    }
+  }
+  return [...names];
+}
