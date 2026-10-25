@@ -49,6 +49,32 @@ describe('backup passphrase policy', () => {
   });
 });
 
+describe('one word with every character class', () => {
+  it('is Good at 12+ characters with upper, lower, digit and symbol', () => {
+    for (const strong of ['Tiger#Mango7', 'Chai&Samosa9', 'Kettle!Orbit2']) {
+      expect([strong, isStrongBackupPassphrase(strong)]).toEqual([strong, true]);
+    }
+  });
+
+  it('is not enough when shorter or missing a class', () => {
+    for (const weak of [
+      'Tiger#Mang7',
+      'tiger#mango7',
+      'TIGER#MANGO7',
+      'Tiger#Mangos',
+      'TigerXMango7',
+    ]) {
+      expect([weak, isStrongBackupPassphrase(weak)]).toEqual([weak, false]);
+    }
+  });
+
+  it('still rejects common passwords and runs dressed up with every class', () => {
+    for (const weak of ['Password@1234', 'P@ssw0rd2024!', 'Qwerty@123456', 'Abcd@12345678']) {
+      expect([weak, isStrongBackupPassphrase(weak)]).toEqual([weak, false]);
+    }
+  });
+});
+
 describe("RR-03: repeats, famous phrases and the owner's names", () => {
   it('repeating a word or a block adds nothing', () => {
     for (const weak of [

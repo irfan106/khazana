@@ -14,7 +14,6 @@ import {
   stageEncryptedFileAs,
 } from '../storage/encryptedFileStore';
 import { deleteCaptureFile, deleteTempFile, writeTempFile } from '../storage/tempFiles';
-import { vaultNames } from '../../utils/passphrase';
 import {
   applyBundle,
   type BackupBundle,
@@ -71,10 +70,9 @@ export interface ExportResult {
 
 async function buildBackup(passphrase: string) {
   const bundle = await collectBundle(getDatabase(), vaultFileIO);
-  const names = vaultNames(bundle.profiles, bundle.cards, bundle.documents, bundle.accounts);
   return {
     counts: countBundle(bundle),
-    bytes: await encryptBackup(bundle, passphrase, BACKUP_KDF_PARAMS, names),
+    bytes: await encryptBackup(bundle, passphrase, BACKUP_KDF_PARAMS),
   };
 }
 

@@ -157,6 +157,7 @@ function runShare(value: string): number {
 /**
  * Rough strength estimate for passphrases and passwords: length matters most, then
  * variety — both judged on the unique content, so repeating a word adds nothing.
+ * 12+ characters with upper and lower case, a digit and a symbol count as "Good".
  * Common or famous phrases, keyboard or alphabet runs, digits only (dates, phone
  * numbers), very few distinct characters and the owner's own `names` are always weak.
  */
@@ -186,6 +187,8 @@ export function passphraseStrength(
   if (unique.length >= 14) score += 1;
   if (unique.length >= 20 || words >= 4) score += 1;
   if (classes >= 3) score += 1;
+  // A single word can reach "Good" too: 12+ characters using all four classes.
+  if (unique.length >= 12 && classes === 4) score = Math.max(score, 3);
   if (/(.)\1{2,}/.test(unique) || runShare(unique) > 0) score -= 1;
   return Math.min(Math.max(score, 1), 4) as PassphraseStrength;
 }

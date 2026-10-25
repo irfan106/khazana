@@ -14,7 +14,6 @@ import {
   utf8ToBytes,
   wipeBytes,
 } from '../crypto';
-import { isStrongBackupPassphrase } from '../../utils/passphrase';
 
 /**
  * `.vaultlet` backup file (PLAN §5.4):
@@ -35,8 +34,6 @@ export type BackupErrorReason =
   | 'unsupported-version'
   | 'wrong-passphrase'
   | 'invalid-contents'
-  /** The passphrase is too easy to guess (see utils/passphrase MIN_BACKUP_STRENGTH). */
-  | 'weak-passphrase'
   /** The records were restored but some files are still waiting to be moved in. */
   | 'files-pending';
 
@@ -109,14 +106,9 @@ export async function encryptBackup(
   payload: unknown,
   passphrase: string,
   params: KdfParams = BACKUP_KDF_PARAMS,
-  /** The owner's names (people, card / ID holders): a passphrase built from them is weak. */
-  names: readonly string[] = [],
 ): Promise<Uint8Array> {
+  // Strength is only advised (the meter on the backup screen), not enforced.
   if (passphrase.length < MIN_PASSPHRASE_LENGTH) throw new Error('Passphrase too short.');
-  // Backups sit in Drive or email, open to unlimited offline guessing.
-  if (!isStrongBackupPassphrase(passphrase, MIN_PASSPHRASE_LENGTH, names)) {
-    throw new BackupError('weak-passphrase');
-  }
   const salt = randomBytes(SALT_LENGTH);
   const header = buildHeader(params, salt);
   const key = await deriveKey(passphrase, salt, params);

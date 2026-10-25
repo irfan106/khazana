@@ -162,11 +162,6 @@ describe('backup format', () => {
 
   it('refuses short passphrases and absurd KDF params', async () => {
     await expect(encryptBackup({}, 'short', FAST)).rejects.toThrow();
-    for (const weak of ['password', '12345678', 'aaaaaaaa', 'qwertyui']) {
-      await expect(encryptBackup({}, weak, FAST)).rejects.toMatchObject({
-        reason: 'weak-passphrase',
-      });
-    }
     // A crafted header asking for an out-of-range cost is refused before any KDF runs.
     const bytes = await encryptBackup({}, PASSPHRASE, FAST);
     const crafted = Buffer.from(
@@ -507,19 +502,11 @@ describe('backup bundle v7', () => {
   });
 });
 
-describe('backup passphrase is checked by the service (RR-03)', () => {
-  it("refuses a passphrase built from the owner's names, accepts it for someone else", async () => {
-    await expect(
-      encryptBackup({ a: 1 }, 'Mohammed@Irfan', FAST, ['MOHAMMED IRFAN']),
-    ).rejects.toMatchObject({ reason: 'weak-passphrase' });
-    await expect(encryptBackup({ a: 1 }, 'Mohammed@Irfan', FAST)).resolves.toBeInstanceOf(
-      Uint8Array,
-    );
-  });
-
-  it('refuses repeated words', async () => {
-    await expect(encryptBackup({ a: 1 }, 'vaultlet vaultlet vaultlet', FAST)).rejects.toMatchObject(
-      { reason: 'weak-passphrase' },
-    );
+describe('backup passphrase strength is advisory', () => {
+  it('encrypts with a weak passphrase of the minimum length, and it opens again', async () => {
+    for (const weak of ['password', '12345678', 'vaultlet vaultlet vaultlet']) {
+      const bytes = await encryptBackup({ a: 1 }, weak, FAST);
+      await expect(decryptBackup(bytes, weak)).resolves.toEqual({ a: 1 });
+    }
   });
 });

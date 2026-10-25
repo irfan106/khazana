@@ -50,7 +50,6 @@ const ERROR_MESSAGES: Record<string, string> = {
   'unsupported-version': 'This backup was made by a newer version of Vaultlet.',
   'wrong-passphrase': 'Wrong passphrase, or the file is damaged.',
   'invalid-contents': 'This backup is damaged and can’t be restored.',
-  'weak-passphrase': 'Pick a harder passphrase: four random words work well.',
   'files-pending': 'Restored. Some files will finish loading the next time you unlock.',
 };
 
@@ -88,7 +87,9 @@ export default function BackupScreen() {
   const strength = passphraseStrength(passphrase, MIN_PASSPHRASE_LENGTH, backup.ownerNames);
   const mismatch = confirm.length > 0 && confirm !== passphrase;
   const strongEnough = strength >= MIN_BACKUP_STRENGTH;
-  const canExport = strongEnough && confirm === passphrase;
+  // The meter only advises: any passphrase of the minimum length is accepted.
+  const longEnough = passphrase.length >= MIN_PASSPHRASE_LENGTH;
+  const canExport = longEnough && confirm === passphrase;
 
   const runExport = async (destination: BackupDestination) => {
     setExportStep('working');
@@ -239,9 +240,11 @@ export default function BackupScreen() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 helper={
-                  passphrase.length > 0 && !strongEnough
-                    ? 'Too easy to guess. Try four random words, like “mango kettle orbit fern”.'
-                    : 'Four or more random words work well.'
+                  passphrase.length > 0 && !longEnough
+                    ? `At least ${MIN_PASSPHRASE_LENGTH} characters.`
+                    : passphrase.length > 0 && !strongEnough
+                      ? 'Easy to guess — anyone who gets this file could crack it. Stronger: 12+ characters with A–Z, a–z, 0–9 and a symbol, or four random words.'
+                      : 'Four or more random words work well.'
                 }
               />
               {passphrase.length > 0 && (
