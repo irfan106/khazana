@@ -1,5 +1,14 @@
 import { router } from 'expo-router';
-import { Bell, CreditCard, FilePlus2, ScanLine, Search, Sparkles } from 'lucide-react-native';
+import {
+  ArchiveRestore,
+  Bell,
+  CreditCard,
+  FilePlus2,
+  Landmark,
+  ScanLine,
+  Search,
+  Sparkles,
+} from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -15,7 +24,11 @@ import {
   CardsRow,
   DocumentTypeTiles,
   HomeSection,
+  BackupNudge,
+  GhostCard,
+  QuickIdTiles,
   RoundAction,
+  StartLinks,
   SummaryPanel,
 } from '@/components/home';
 import { DOCUMENT_TYPE_ORDER } from '@/constants/documentTypes';
@@ -37,6 +50,7 @@ import { useActiveProfile } from '@/hooks/useProfiles';
 import { useTidySuggestions } from '@/hooks/useTidyUp';
 import type { DocumentType } from '@/interfaces';
 import { type AttentionItem, attentionItems, EXPIRY_WINDOW_DAYS } from '@/utils/attention';
+import { useSettingsStore } from '@/stores/settingsStore';
 import { categoriesWithBenefits } from '@/utils/benefits';
 import { expiryStatus } from '@/utils/dates';
 
@@ -84,6 +98,7 @@ export default function HomeScreen() {
   const [title] = useState(() => greeting());
   const [now] = useState(() => new Date());
   const [showAllAttention, setShowAllAttention] = useState(false);
+  const lastBackupAt = useSettingsStore((state) => state.lastBackupAt);
   const { suggestions: tidy } = useTidySuggestions(people.activeId);
   const vaultEmpty =
     allCards.length === 0 &&
@@ -178,22 +193,48 @@ export default function HomeScreen() {
 
       {!loaded ? (
         <HomeSkeleton />
+      ) : isEmpty && (vaultEmpty || !people.active) ? (
+        <>
+          <Animated.View entering={enter(1)}>
+            <GhostCard
+              onScan={() => router.push('/cards/scan')}
+              onType={() => router.push('/cards/new')}
+            />
+          </Animated.View>
+          <Animated.View entering={enter(2)}>
+            <HomeSection title="Add an ID">
+              <QuickIdTiles
+                onOpen={(type) => router.push({ pathname: '/documents/new', params: { type } })}
+              />
+            </HomeSection>
+          </Animated.View>
+          <Animated.View entering={enter(3)}>
+            <StartLinks
+              links={[
+                {
+                  icon: Landmark,
+                  label: 'Add a bank account',
+                  hint: 'Account number, IFSC, UPI',
+                  onPress: () => router.push('/accounts/new'),
+                },
+                {
+                  icon: ArchiveRestore,
+                  label: 'Restore a backup',
+                  hint: 'Bring back a vault from a .vaultlet file',
+                  onPress: () => router.push('/settings/backup'),
+                },
+              ]}
+            />
+          </Animated.View>
+        </>
       ) : isEmpty ? (
         <Animated.View entering={enter(1)}>
           <GlassSurface style={styles.emptyPanel}>
             <EmptyState
               icon={Sparkles}
-              title={
-                vaultEmpty || !people.active
-                  ? 'Start your Vaultlet'
-                  : `Nothing for ${people.active.name} yet`
-              }
-              body={
-                vaultEmpty || !people.active
-                  ? 'Add a card or a document. Everything stays encrypted on this phone.'
-                  : 'Add their cards and documents, or switch to Everyone.'
-              }
-              actionLabel={vaultEmpty || !people.active ? 'Add your first card' : 'Add a card'}
+              title={`Nothing for ${people.active!.name} yet`}
+              body="Add their cards and documents, or switch to Everyone."
+              actionLabel="Add a card"
               onAction={() => router.push('/cards/new')}
             />
           </GlassSurface>
@@ -208,6 +249,12 @@ export default function HomeScreen() {
               documentCount={documents.length}
             />
           </Animated.View>
+
+          {!lastBackupAt && (
+            <Animated.View entering={enter(2)}>
+              <BackupNudge onPress={() => router.push('/settings/backup')} />
+            </Animated.View>
+          )}
 
           <Animated.View entering={enter(2)} style={styles.actions}>
             <RoundAction
@@ -337,7 +384,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headerText: { flex: 1 },
   actions: { flexDirection: 'row', justifyContent: 'space-between' },
-  emptyPanel: { paddingHorizontal: 8 },
+  emptyPanel: { paddingHorizontal: 8, paddingBottom: 8 },
 });
 
 /** Summary and quick actions while the lists load (only if they weren't primed). */

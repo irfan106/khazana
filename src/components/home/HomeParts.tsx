@@ -4,6 +4,8 @@ import {
   ChevronRight,
   CreditCard,
   type LucideIcon,
+  ScanLine,
+  ShieldCheck,
 } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -16,6 +18,7 @@ import {
   Divider,
   GlassSurface,
   PressableScale,
+  radius,
   SCREEN_GUTTER,
   Text,
   useTheme,
@@ -379,7 +382,171 @@ export function DocumentTypeTiles({
   );
 }
 
+/** Credit-card proportions (ISO/IEC 7810 ID-1). */
+const CARD_ASPECT = 85.6 / 53.98;
+
+/** Empty vault: where the first card will sit. Tapping opens the scanner. */
+export function GhostCard({ onScan, onType }: { onScan: () => void; onType: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.ghostWrap}>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel="Scan your first card"
+        onPress={onScan}
+        scaleTo={0.97}
+      >
+        <View
+          style={[
+            styles.ghostCard,
+            { borderColor: colors.inkSubtle, backgroundColor: colors.surface },
+          ]}
+        >
+          <View style={[styles.ghostIcon, { backgroundColor: colors.primarySoft }]}>
+            <ScanLine size={24} color={colors.primary} strokeWidth={1.7} />
+          </View>
+          <Text variant="bodyStrong">Your first card goes here</Text>
+          <Text variant="caption" color="inkMuted">
+            Tap to scan it with the camera
+          </Text>
+        </View>
+      </PressableScale>
+      <Pressable accessibilityRole="button" onPress={onType} hitSlop={8} style={styles.ghostLink}>
+        <Text variant="label" color="primary">
+          Or type the number in
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
+/** The IDs most people keep: one tap opens the right form. */
+export const QUICK_ID_TYPES: DocumentType[] = ['aadhaar', 'pan', 'passport', 'driving_licence'];
+
+export function QuickIdTiles({ onOpen }: { onOpen: (type: DocumentType) => void }) {
+  return (
+    <View style={styles.idRow}>
+      {QUICK_ID_TYPES.map((type) => (
+        <PressableScale
+          key={type}
+          accessibilityRole="button"
+          accessibilityLabel={`Add ${DOCUMENT_TYPES[type].label}`}
+          onPress={() => onOpen(type)}
+          scaleTo={0.94}
+          style={styles.idCell}
+        >
+          <GlassSurface style={styles.idTile}>
+            <DocumentTypeIcon type={type} size={40} />
+            <Text variant="caption" color="ink" numberOfLines={1}>
+              {DOCUMENT_TYPES[type].shortLabel}
+            </Text>
+          </GlassSurface>
+        </PressableScale>
+      ))}
+    </View>
+  );
+}
+
+export interface StartLink {
+  icon: LucideIcon;
+  label: string;
+  hint: string;
+  onPress: () => void;
+}
+
+/** Quieter ways in, as rows: bank account, restoring a backup. */
+export function StartLinks({ links }: { links: StartLink[] }) {
+  const { colors } = useTheme();
+  return (
+    <GlassSurface style={styles.links}>
+      {links.map(({ icon: Icon, label, hint, onPress }, index) => (
+        <View key={label}>
+          {index > 0 && <Divider />}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityHint={hint}
+            onPress={onPress}
+            style={styles.linkRow}
+          >
+            <View style={[styles.linkIcon, { backgroundColor: colors.primarySoft }]}>
+              <Icon size={18} color={colors.primary} strokeWidth={1.7} />
+            </View>
+            <View style={styles.flex}>
+              <Text variant="bodyStrong">{label}</Text>
+              <Text variant="caption" color="inkMuted">
+                {hint}
+              </Text>
+            </View>
+            <ChevronRight size={18} color={colors.inkSubtle} strokeWidth={1.7} />
+          </Pressable>
+        </View>
+      ))}
+    </GlassSurface>
+  );
+}
+
+/** Once the vault holds something and has never been backed up. */
+export function BackupNudge({ onPress }: { onPress: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel="Make your first backup"
+      onPress={onPress}
+      scaleTo={0.98}
+    >
+      <GlassSurface style={styles.nudge}>
+        <View style={[styles.linkIcon, { backgroundColor: colors.warningSoft }]}>
+          <ShieldCheck size={18} color={colors.warning} strokeWidth={1.8} />
+        </View>
+        <View style={styles.flex}>
+          <Text variant="bodyStrong">Make your first backup</Text>
+          <Text variant="caption" color="inkMuted">
+            Your only way back if you forget your PIN or lose this phone.
+          </Text>
+        </View>
+        <ChevronRight size={18} color={colors.inkSubtle} strokeWidth={1.7} />
+      </GlassSurface>
+    </PressableScale>
+  );
+}
+
 const styles = StyleSheet.create({
+  ghostWrap: { gap: 12, alignItems: 'center' },
+  ghostCard: {
+    width: '100%',
+    aspectRatio: CARD_ASPECT,
+    borderRadius: radius.card,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  ghostIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  ghostLink: { paddingVertical: 4 },
+  idRow: { flexDirection: 'row', gap: 10 },
+  idCell: { flex: 1 },
+  idTile: { alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 4 },
+  links: { paddingHorizontal: 14 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  linkIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nudge: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  flex: { flex: 1 },
   section: { gap: 10 },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   seeAll: { flexDirection: 'row', alignItems: 'center', gap: 2 },
