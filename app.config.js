@@ -34,7 +34,7 @@ const config = {
   name: variantName,
   slug: 'vaultlet',
   scheme: IS_DEV ? `${SCHEME}-dev` : IS_PREVIEW ? `${SCHEME}-preview` : SCHEME,
-  version: '0.1.0',
+  version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
@@ -57,6 +57,8 @@ const config = {
 
   android: {
     package: `${BUNDLE_ID}${variantSuffix}`,
+    // Play needs a higher number for every upload: bump it with each release.
+    versionCode: 1,
     allowBackup: false,
     adaptiveIcon: {
       backgroundColor: ICON_TILE,
@@ -160,6 +162,8 @@ const config = {
     ],
     'react-native-blob-util',
     '@config-plugins/react-native-pdf',
+    // Play upload key for local release builds (see the plugin for where secrets come from).
+    ['./plugins/withUploadSigning', { production: !IS_DEV && !IS_PREVIEW }],
     // SDK defaults for min SDK / deployment target; override here only if a library needs it.
     [
       'expo-build-properties',
