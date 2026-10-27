@@ -1,8 +1,8 @@
 # Vaultlet privacy policy
 
-**Effective date:** [DATE YOU PUBLISH]
+**Effective date:** 27 October 2026
 **Developer:** Irfan Ali
-**Contact:** [YOUR CONTACT EMAIL]
+**Contact:** ir.irfan106@gmail.com
 
 Vaultlet is a vault for your cards, bank details, passwords and identity documents. It is built so that your information stays on your phone. This policy explains what the app handles and what it doesn't.
 
@@ -82,4 +82,4 @@ If this policy changes, we'll update this page and the effective date above. If 
 
 ## Contact
 
-Questions about this policy or about Vaultlet's privacy: [YOUR CONTACT EMAIL]
+Questions about this policy or about Vaultlet's privacy: ir.irfan106@gmail.com
