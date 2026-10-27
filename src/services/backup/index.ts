@@ -118,7 +118,7 @@ async function writeVault(
       for (const variant of variants) {
         const bytes = await readEncryptedFile(file.id, variant);
         try {
-          writer.part(bytes);
+          writer.part(bytes, variant);
         } finally {
           wipeBytes(bytes);
         }

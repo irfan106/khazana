@@ -10,6 +10,7 @@ import {
 import { BackupError, decryptBackup, looksLikeBackup } from '@/services/backup/format';
 import {
   CHUNK_BYTES,
+  LIMITS,
   type ByteSource,
   createBackupWriter,
   openStreamedBackup,
@@ -82,8 +83,8 @@ async function writeBackup(manifest: BundleManifest): Promise<Uint8Array> {
   try {
     writer.manifest(manifest);
     for (const file of manifest.files) {
-      writer.part(CONTENT[`${file.id}:original`]!);
-      if (file.hasThumbnail) writer.part(CONTENT[`${file.id}:thumb`]!);
+      writer.part(CONTENT[`${file.id}:original`]!, 'original');
+      if (file.hasThumbnail) writer.part(CONTENT[`${file.id}:thumb`]!, 'thumb');
     }
     writer.finish(manifest.files.length);
   } finally {
@@ -313,5 +314,53 @@ describe('streamed backup (v2)', () => {
     expect(handedOut.length).toBe(2);
     for (const buffer of handedOut) expect(buffer.every((byte) => byte === 0)).toBe(true);
     wipeBytes(key);
+  });
+});
+
+describe('streamed backup size limits', () => {
+  const defaults = { ...LIMITS };
+  let source: ReturnType<typeof createTestDatabase>;
+  let target: ReturnType<typeof createTestDatabase>;
+  beforeEach(() => {
+    source = createTestDatabase();
+    target = createTestDatabase();
+  });
+  afterEach(() => {
+    Object.assign(LIMITS, defaults);
+    source.close();
+    target.close();
+  });
+
+  it('export refuses a file bigger than a restore would accept', async () => {
+    const writer = await createBackupWriter({ write: () => {} }, PASSPHRASE, FAST);
+    try {
+      LIMITS.thumb = 100;
+      expect(() => writer.part(bytesOf(101, 1), 'thumb')).toThrow(/too large/);
+      expect(() => writer.part(bytesOf(100, 1), 'thumb')).not.toThrow();
+    } finally {
+      writer.dispose();
+    }
+  });
+
+  it('restore stops a file that grows past the limit, before holding it all', async () => {
+    seed(source.db);
+    const bytes = await writeBackup(collectManifest(source.db));
+    LIMITS.original = CHUNK_BYTES; // the PDF is over two chunks
+    const { manifest, files } = await openAndResume(bytes);
+    await expect(
+      applyStreamedBundle(target.db, manifest, 'merge', memoryIO(), files),
+    ).rejects.toMatchObject({ reason: 'invalid-contents' });
+    expect(createCardRepository(target.db).list()).toHaveLength(0);
+  });
+
+  it('a manifest that inflates past the limit is refused (decompression bomb)', async () => {
+    seed(source.db);
+    // Highly compressible padding: a few KB compressed, far more inflated.
+    const manifest = { ...collectManifest(source.db), padding: 'a'.repeat(4 * 1024 * 1024) };
+    const bytes = await writeBackup(manifest as BundleManifest);
+    LIMITS.manifest = 1024 * 1024;
+    await expect(openStreamedBackup(sourceOf(bytes), PASSPHRASE)).rejects.toMatchObject({
+      reason: 'invalid-contents',
+    });
   });
 });

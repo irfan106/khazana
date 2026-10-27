@@ -1,4 +1,4 @@
-import { gunzipSync, gzipSync } from 'fflate';
+import { Gunzip, gzipSync } from 'fflate';
 
 import {
   bytesToHex,
@@ -47,6 +47,39 @@ const MAX_CHUNK_FRAME = CHUNK_BYTES + FRAME_OVERHEAD;
 const MAX_MANIFEST_FRAME = 64 * 1024 * 1024;
 const MAX_END_FRAME = 1024;
 
+/**
+ * Size limits on what one frame sequence may add up to. A backup can only be crafted
+ * by someone holding its passphrase, but a restore still must not run out of memory on
+ * one: the reader refuses anything bigger, and the writer refuses to produce it.
+ */
+export const LIMITS = {
+  /** The manifest JSON once decompressed (records only; thousands of items fit). */
+  manifest: 32 * 1024 * 1024,
+  /** One stored file (PDFs are capped at 25 MB on import; photos are re-encoded). */
+  original: 64 * 1024 * 1024,
+  /** One thumbnail (720 px JPEG). */
+  thumb: 8 * 1024 * 1024,
+};
+
+export type PartKind = 'original' | 'thumb';
+
+/** gunzip that stops (invalid-contents) as soon as the output passes `limit`. */
+function gunzipCapped(data: Uint8Array, limit: number): Uint8Array {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  const gunzip = new Gunzip((chunk) => {
+    size += chunk.length;
+    if (size > limit) throw new BackupError('invalid-contents');
+    parts.push(chunk);
+  });
+  try {
+    gunzip.push(data, true);
+    return concatBytes(...parts);
+  } finally {
+    parts.forEach(wipeBytes);
+  }
+}
+
 export interface ByteSink {
   write(bytes: Uint8Array): void;
 }
@@ -61,7 +94,7 @@ const aadPrefix = (header: Uint8Array) => `vaultlet.backup.v2:${bytesToHex(heade
 export interface BackupWriter {
   manifest(manifest: BundleManifest): void;
   /** One file's plaintext (an original or a thumbnail), in chunks. */
-  part(bytes: Uint8Array): void;
+  part(bytes: Uint8Array, kind: PartKind): void;
   finish(files: number): void;
   /** Wipes the key. Always call it, also after a failure. */
   dispose(): void;
@@ -93,12 +126,18 @@ export async function createBackupWriter(
   return {
     manifest(manifest) {
       const json = utf8ToBytes(JSON.stringify(manifest));
+      if (json.length > LIMITS.manifest) {
+        wipeBytes(json);
+        throw new Error('Too many records for one backup.');
+      }
       const zipped = gzipSync(json, { level: 6 });
       wipeBytes(json);
       frame(KIND.manifest, zipped);
       wipeBytes(zipped);
     },
-    part(bytes) {
+    part(bytes, kind) {
+      // A file the reader would refuse must fail the export, not the restore.
+      if (bytes.length > LIMITS[kind]) throw new Error(`A ${kind} file is too large to back up.`);
       if (bytes.length === 0) {
         frame(KIND.last, bytes);
         return;
@@ -156,11 +195,13 @@ function frameReader(source: ByteSource, key: Uint8Array, header: Uint8Array) {
     return { kind: plain[0], plain };
   };
 
-  const readPart = (): Uint8Array => {
+  const readPart = (which: PartKind): Uint8Array => {
     const chunks: Uint8Array[] = [];
+    let size = 0;
     for (;;) {
       const { kind, plain } = next(MAX_CHUNK_FRAME);
-      if (kind !== KIND.chunk && kind !== KIND.last) {
+      size += plain.length - 1;
+      if ((kind !== KIND.chunk && kind !== KIND.last) || size > LIMITS[which]) {
         wipeBytes(plain);
         chunks.forEach(wipeBytes);
         throw new BackupError('invalid-contents');
@@ -180,7 +221,7 @@ function frameReader(source: ByteSource, key: Uint8Array, header: Uint8Array) {
         if (kind !== KIND.manifest) throw new BackupError('invalid-contents');
         let json: Uint8Array | null = null;
         try {
-          json = gunzipSync(plain.subarray(1));
+          json = gunzipCapped(plain.subarray(1), LIMITS.manifest);
           return JSON.parse(bytesToUtf8(json));
         } catch {
           throw new BackupError('invalid-contents');
@@ -193,14 +234,14 @@ function frameReader(source: ByteSource, key: Uint8Array, header: Uint8Array) {
     },
     files: {
       next(file: BundleFileMeta) {
-        const data = readPart();
-        const thumb = file.hasThumbnail ? readPart() : null;
+        const data = readPart('original');
+        const thumb = file.hasThumbnail ? readPart('thumb') : null;
         files += 1;
         return { data, thumb };
       },
       skip(file: BundleFileMeta) {
-        wipeBytes(readPart());
-        if (file.hasThumbnail) wipeBytes(readPart());
+        wipeBytes(readPart('original'));
+        if (file.hasThumbnail) wipeBytes(readPart('thumb'));
         files += 1;
       },
       finish() {
