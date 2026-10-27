@@ -71,6 +71,18 @@ function TestDataSection() {
     }
   };
 
+  const addHeavy = async (megabytes: number) => {
+    try {
+      const added = await testData.addHeavy(megabytes);
+      toast.show({
+        message: `Added ${added.documents} documents, ${added.files} files (~${megabytes} MB)`,
+        tone: 'success',
+      });
+    } catch (error) {
+      toast.show({ message: error instanceof Error ? error.message : 'Failed', tone: 'error' });
+    }
+  };
+
   const remove = async () => {
     try {
       const removed = await testData.remove();
@@ -95,7 +107,8 @@ function TestDataSection() {
         </Text>
         {testData.progress && (
           <Text variant="label" tabular>
-            Adding {testData.progress.done} of {testData.progress.total}…
+            Adding {testData.progress.done} of {testData.progress.total}
+            {testData.progress.unit ? ` ${testData.progress.unit}` : ''}…
           </Text>
         )}
         <Button
@@ -104,6 +117,13 @@ function TestDataSection() {
           disabled={testData.busy}
           fullWidth
           onPress={add}
+        />
+        <Button
+          label="Add ~100 MB of heavy files"
+          variant="glass"
+          disabled={testData.busy}
+          fullWidth
+          onPress={() => addHeavy(100)}
         />
         <Button
           label="Remove test data"

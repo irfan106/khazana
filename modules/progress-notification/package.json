@@ -1,0 +1,10 @@
+{
+  "name": "progress-notification",
+  "version": "0.1.0",
+  "description": "A silent ongoing notification with a progress bar, for long jobs like backups",
+  "main": "index.ts",
+  "license": "UNLICENSED",
+  "author": "Vaultlet",
+  "homepage": "https://github.com/irfan106/khazana",
+  "private": true
+}

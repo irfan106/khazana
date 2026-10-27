@@ -31,12 +31,14 @@ import {
   useToast,
 } from '@/design-system';
 import {
-  type BackupBundle,
   type BackupDestination,
   backupErrorReason,
   MIN_PASSPHRASE_LENGTH,
+  type OpenedBackup,
+  type PickedBackup,
   useBackup,
 } from '@/hooks/useBackup';
+import type { BackupJob } from '@/stores/backupJobStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { formatLongDate } from '@/utils/dates';
 import { MIN_BACKUP_STRENGTH, passphraseStrength, STRENGTH_LABELS } from '@/utils/passphrase';
@@ -51,6 +53,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   'wrong-passphrase': 'Wrong passphrase, or the file is damaged.',
   'invalid-contents': 'This backup is damaged and can’t be restored.',
   'files-pending': 'Restored. Some files will finish loading the next time you unlock.',
+  closed: 'Vaultlet locked, so the backup was closed. Choose the file again.',
 };
 
 function lastBackupLabel(iso: string | null): { text: string; stale: boolean } {
@@ -63,8 +66,8 @@ function lastBackupLabel(iso: string | null): { text: string; stale: boolean } {
 type ExportStep = 'idle' | 'form' | 'working';
 type ImportStep =
   | { step: 'idle' }
-  | { step: 'passphrase'; bytes: Uint8Array }
-  | { step: 'preview'; bundle: BackupBundle }
+  | { step: 'passphrase'; picked: PickedBackup }
+  | { step: 'preview'; picked: PickedBackup; opened: OpenedBackup }
   | { step: 'working' };
 
 export default function BackupScreen() {
@@ -115,8 +118,8 @@ export default function BackupScreen() {
   const pickFile = async () => {
     setImportError(null);
     try {
-      const bytes = await backup.pickFile();
-      if (bytes) setImportState({ step: 'passphrase', bytes });
+      const picked = await backup.pickFile();
+      if (picked) setImportState({ step: 'passphrase', picked });
     } catch (error) {
       setImportError(ERROR_MESSAGES[backupErrorReason(error) ?? ''] ?? "Couldn't read that file.");
     }
@@ -127,10 +130,10 @@ export default function BackupScreen() {
     setUnlocking(true);
     setImportError(null);
     try {
-      const bundle = await backup.open(importState.bytes, importPassphrase);
+      const opened = await backup.open(importState.picked, importPassphrase);
       haptics.notify('success');
       setImportPassphrase('');
-      setImportState({ step: 'preview', bundle });
+      setImportState({ step: 'preview', picked: importState.picked, opened });
     } catch (error) {
       haptics.notify('error');
       setImportError(ERROR_MESSAGES[backupErrorReason(error) ?? ''] ?? 'Something went wrong.');
@@ -146,13 +149,19 @@ export default function BackupScreen() {
       setConfirmReplace(true);
       return;
     }
-    const { bundle } = importState;
+    const { picked, opened } = importState;
+    const finishImport = () => {
+      opened.close();
+      backup.discard(picked);
+      setImportState({ step: 'idle' });
+      setConfirmReplace(false);
+    };
     setImportState({ step: 'working' });
     try {
-      const added = await backup.restore(bundle, mode);
+      const added = await backup.restore(opened, mode);
       if (!added) {
         // Cancelled the PIN prompt: back to the choice, nothing changed.
-        setImportState({ step: 'preview', bundle });
+        setImportState({ step: 'preview', picked, opened });
         return;
       }
       toast.show({
@@ -162,22 +171,30 @@ export default function BackupScreen() {
             : `Added ${plural(added.cards, 'card')} and ${plural(added.documents, 'document')}`,
         tone: 'success',
       });
-      setImportState({ step: 'idle' });
-      setConfirmReplace(false);
+      finishImport();
     } catch (error) {
-      if (backupErrorReason(error) === 'files-pending') {
+      const reason = backupErrorReason(error);
+      if (reason === 'files-pending') {
         // The records are in; only moving some files in is left for the next unlock.
         toast.show({ message: ERROR_MESSAGES['files-pending']!, tone: 'info' });
-        setImportState({ step: 'idle' });
-        setConfirmReplace(false);
+        finishImport();
+        return;
+      }
+      if (reason === 'closed' || reason === 'invalid-contents') {
+        finishImport();
+        setImportError(ERROR_MESSAGES[reason]!);
         return;
       }
       toast.show({ message: "Couldn't restore. Nothing was changed.", tone: 'error' });
-      setImportState({ step: 'preview', bundle });
+      setImportState({ step: 'preview', picked, opened });
     }
   };
 
   const cancelImport = () => {
+    if (importState.step === 'preview') importState.opened.close();
+    if (importState.step === 'passphrase' || importState.step === 'preview') {
+      backup.discard(importState.picked);
+    }
     setImportState({ step: 'idle' });
     setImportPassphrase('');
     setImportError(null);
@@ -226,10 +243,18 @@ export default function BackupScreen() {
         <Section index={1} icon={FileLock2} title="Create a backup">
           <Text variant="caption" color="inkMuted">
             Everything — cards, documents and their photos — in one file, locked with a passphrase.
-            Save it to Files, Drive or a computer.
+            Save it to Files, Drive or a computer. If you ever forget your vault PIN, this file is
+            the only way to get your data back.
           </Text>
-          {exportStep === 'idle' ? (
-            <Button label="Create backup" onPress={() => setExportStep('form')} fullWidth />
+          {backup.job?.kind === 'export' ? (
+            <JobProgress job={backup.job} />
+          ) : exportStep === 'idle' ? (
+            <Button
+              label="Create backup"
+              disabled={backup.job != null}
+              onPress={() => setExportStep('form')}
+              fullWidth
+            />
           ) : (
             <Animated.View entering={fadeIn()} style={styles.form}>
               <TextField
@@ -325,7 +350,13 @@ export default function BackupScreen() {
               <Text variant="caption" color="inkMuted">
                 Pick a .vaultlet file. You’ll see what’s inside before anything changes.
               </Text>
-              <Button label="Choose backup file" variant="glass" onPress={pickFile} fullWidth />
+              <Button
+                label="Choose backup file"
+                variant="glass"
+                disabled={backup.job != null}
+                onPress={pickFile}
+                fullWidth
+              />
             </>
           )}
 
@@ -355,16 +386,16 @@ export default function BackupScreen() {
             <Animated.View entering={fadeIn()} style={styles.form}>
               <View style={[styles.preview, { backgroundColor: colors.surfaceSunken }]}>
                 <Text variant="caption" color="inkMuted">
-                  Made {formatLongDate(importState.bundle.exportedAt.slice(0, 10))}
+                  Made {formatLongDate(importState.opened.exportedAt.slice(0, 10))}
                 </Text>
                 <Text variant="headline">
-                  {plural(backup.count(importState.bundle).cards, 'card')} ·{' '}
-                  {plural(backup.count(importState.bundle).documents, 'document')}
+                  {plural(importState.opened.counts.cards, 'card')} ·{' '}
+                  {plural(importState.opened.counts.documents, 'document')}
                 </Text>
                 <Text variant="caption" color="inkMuted">
-                  {backup.count(importState.bundle).files === 1
+                  {importState.opened.counts.files === 1
                     ? '1 photo or file'
-                    : `${backup.count(importState.bundle).files} photos and files`}
+                    : `${importState.opened.counts.files} photos and files`}
                 </Text>
               </View>
               <Button label="Add to my vault" onPress={() => restore('merge')} fullWidth />
@@ -381,8 +412,12 @@ export default function BackupScreen() {
             </Animated.View>
           )}
 
-          {importState.step === 'working' && (
-            <Button label="Restoring…" loading disabled fullWidth />
+          {backup.job?.kind === 'restore' ? (
+            <JobProgress job={backup.job} />
+          ) : (
+            importState.step === 'working' && (
+              <Button label="Restoring…" loading disabled fullWidth />
+            )
           )}
 
           {importError && (
@@ -395,6 +430,25 @@ export default function BackupScreen() {
         </Section>
       </KeyboardAwareScrollView>
     </Screen>
+  );
+}
+
+/** A running backup or restore. It carries on if the user leaves this screen. */
+function JobProgress({ job }: { job: BackupJob }) {
+  const verb = job.kind === 'export' ? 'Encrypting' : 'Restoring';
+  return (
+    <Animated.View entering={fadeIn()} style={styles.form}>
+      <ProgressBar
+        value={job.total > 0 ? job.done / job.total : 0}
+        accessibilityLabel={`${verb} progress`}
+      />
+      <Text variant="label" tabular>
+        {job.total > 0 ? `${verb} ${job.done} of ${job.total} files…` : 'Getting ready…'}
+      </Text>
+      <Text variant="caption" color="inkMuted">
+        You can keep using Vaultlet; we’ll let you know when it’s done.
+      </Text>
+    </Animated.View>
   );
 }
 

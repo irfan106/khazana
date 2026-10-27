@@ -1,16 +1,18 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import {
+  canStepUpWithoutPin,
   consumeGrant,
   PIN_LENGTH,
   type StepUpAction,
   type StepUpGrant,
   stepUpNeedsPin,
   stepUpWithDevice,
+  stepUpWithoutPin,
   stepUpWithPin,
 } from '@/services/auth';
 import { useSettingsStore, WIPE_AFTER_FAILURES } from '@/stores/settingsStore';
-import { useStepUpStore } from '@/stores/stepUpStore';
+import { type StepUpRequest, useStepUpStore } from '@/stores/stepUpStore';
 import { triesBeforeWipe } from '@/utils/pin';
 
 /**
@@ -78,6 +80,24 @@ export function useStepUpPrompt() {
   const wipeAfterFailures = useSettingsStore((state) => state.wipeAfterFailures);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  // Which request the "use fingerprint instead" answer belongs to (RR-02).
+  const [recovery, setRecovery] = useState<{ request: StepUpRequest; allowed: boolean } | null>(
+    null,
+  );
+  const canRecover = request != null && recovery?.request === request && recovery.allowed;
+
+  useEffect(() => {
+    if (!request) return;
+    let live = true;
+    void canStepUpWithoutPin(request.action)
+      .catch(() => false)
+      .then((allowed) => {
+        if (live) setRecovery({ request, allowed });
+      });
+    return () => {
+      live = false;
+    };
+  }, [request]);
 
   const submit = useCallback(
     async (pin: string): Promise<StepUpSubmitResult> => {
@@ -106,6 +126,8 @@ export function useStepUpPrompt() {
         } else if (result.reason === 'wrong-pin') {
           const left = result.attemptsLeft;
           setError(`Wrong PIN. ${left} attempt${left === 1 ? '' : 's'} left before a pause.`);
+        } else if (result.reason === 'hardware-key-unavailable') {
+          setError("This phone can't check your PIN any more.");
         } else {
           setError("Couldn't check the PIN. Try again.");
         }
@@ -122,5 +144,24 @@ export function useStepUpPrompt() {
     finish(null);
   }, [finish]);
 
-  return { request, error, checking, submit, cancel, pinLength: PIN_LENGTH };
+  /** Confirms with fingerprint / screen lock instead, where allowed. False if cancelled. */
+  const recover = useCallback(async (): Promise<boolean> => {
+    if (!request || !canRecover) return false;
+    const grant = await stepUpWithoutPin(request.action, request.reason).catch(() => null);
+    if (!grant) return false;
+    setError(null);
+    finish(grant);
+    return true;
+  }, [canRecover, finish, request]);
+
+  return {
+    request,
+    error,
+    checking,
+    submit,
+    cancel,
+    canRecover,
+    recover,
+    pinLength: PIN_LENGTH,
+  };
 }

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { Sheet, Text, useTheme } from '@/design-system';
+import { Button, Sheet, Text, useTheme } from '@/design-system';
 import { usePinEntry } from '@/hooks/usePinEntry';
 import { useStepUpPrompt } from '@/hooks/useStepUp';
 import { useWipeAfterFailures } from '@/hooks/useWipeAfterFailures';
@@ -15,7 +15,8 @@ import { PinPad } from './PinPad';
  */
 export function StepUpHost() {
   const { colors, haptics } = useTheme();
-  const { request, error, checking, submit, cancel, pinLength } = useStepUpPrompt();
+  const { request, error, checking, submit, cancel, canRecover, recover, pinLength } =
+    useStepUpPrompt();
   const { triesLeft, wipeIfDue } = useWipeAfterFailures();
   const [errorKey, setErrorKey] = useState(0);
 
@@ -66,6 +67,21 @@ export function StepUpHost() {
           )}
         </View>
         <PinPad onDigit={append} onDelete={remove} onClear={clear} disabled={checking} />
+        {canRecover && (
+          <Button
+            label={
+              request?.action === 'vault.erase'
+                ? 'Forgot your PIN? Use fingerprint or screen lock'
+                : 'PIN not working? Use fingerprint'
+            }
+            variant="ghost"
+            size="sm"
+            disabled={checking}
+            onPress={async () => {
+              if (await recover()) haptics.notify('success');
+            }}
+          />
+        )}
       </View>
     </Sheet>
   );

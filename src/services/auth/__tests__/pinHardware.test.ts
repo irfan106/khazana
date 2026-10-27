@@ -64,6 +64,20 @@ jest.mock('../../../../modules/hardware-key', () => {
   };
 });
 
+// The phone's own check (fingerprint / screen lock) for the PIN-recovery tests.
+const mockDevice: { success: boolean; options: Record<string, unknown>[] } = {
+  success: true,
+  options: [],
+};
+jest.mock('expo-local-authentication', () => ({
+  SecurityLevel: { NONE: 0, SECRET: 1, BIOMETRIC_WEAK: 2, BIOMETRIC_STRONG: 3 },
+  getEnrolledLevelAsync: jest.fn(async () => 3),
+  authenticateAsync: jest.fn(async (options: Record<string, unknown>) => {
+    mockDevice.options.push(options);
+    return { success: mockDevice.success };
+  }),
+}));
+
 // Keep tests fast: cheap scrypt params (production uses N = 2^15).
 jest.mock('@/services/crypto/kdf', () => {
   const actual = jest.requireActual('@/services/crypto/kdf');
@@ -72,6 +86,13 @@ jest.mock('@/services/crypto/kdf', () => {
 
 // eslint-disable-next-line import/first
 import * as vault from '@/services/auth/vault';
+// eslint-disable-next-line import/first
+import {
+  canStepUpWithoutPin,
+  consumeGrant,
+  StepUpRequiredError,
+  stepUpWithoutPin,
+} from '@/services/auth/policy';
 
 const PIN = '482915';
 const NEXT = '730194';
@@ -111,7 +132,63 @@ beforeEach(() => {
   mockHw.keys.clear();
   mockHw.failNextCreate = false;
   mockHw.nondeterministic = false;
+  mockDevice.success = true;
+  mockDevice.options = [];
   vault.lockVault();
+});
+
+describe('RR-02: when the vault PIN can no longer be used', () => {
+  const enableFingerprint = () => mockStore.set('vaultlet.v1.bio.enabled', '1');
+
+  it('fingerprint can export only once the PIN hardware key is gone', async () => {
+    await vault.createVault(PIN);
+    enableFingerprint();
+    expect(await vault.isPinHardwareKeyMissing()).toBe(false);
+    expect(await canStepUpWithoutPin('export.backup')).toBe(false);
+    await expect(stepUpWithoutPin('export.backup', 'Export')).rejects.toThrow(StepUpRequiredError);
+
+    mockHw.keys.clear(); // e.g. the Keystore was reset
+    expect(await vault.isPinHardwareKeyMissing()).toBe(true);
+    expect(await canStepUpWithoutPin('export.backup')).toBe(true);
+    const grant = await stepUpWithoutPin('export.backup', 'Export');
+    expect(() => consumeGrant(grant, 'export.backup')).not.toThrow();
+    // Strong biometrics only: the phone's screen lock (often known to others) won't do.
+    expect(mockDevice.options[0]).toMatchObject({
+      disableDeviceFallback: true,
+      biometricsSecurityLevel: 'strong',
+    });
+  });
+
+  it('needs fingerprint unlock to be on, and a hardware-bound PIN', async () => {
+    await vault.createVault(PIN);
+    mockHw.keys.clear();
+    expect(await canStepUpWithoutPin('export.backup')).toBe(false); // fingerprint off
+
+    mockStore.clear();
+    mockHw.available = false;
+    await vault.createVault(PIN); // v2: a forgotten PIN is not a missing key
+    enableFingerprint();
+    expect(await vault.isPinHardwareKeyMissing()).toBe(false);
+    expect(await canStepUpWithoutPin('export.backup')).toBe(false);
+  });
+
+  it('erase always accepts the phone check; PIN change and the rest never do', async () => {
+    await vault.createVault(PIN);
+    mockHw.keys.clear();
+    enableFingerprint();
+    expect(await canStepUpWithoutPin('vault.erase')).toBe(true);
+    const grant = await stepUpWithoutPin('vault.erase', 'Erase');
+    expect(() => consumeGrant(grant, 'vault.erase')).not.toThrow();
+    for (const action of ['restore.replace', 'settings.security', 'reveal'] as const) {
+      expect(await canStepUpWithoutPin(action)).toBe(false);
+    }
+  });
+
+  it('a cancelled or failed check gives no grant', async () => {
+    await vault.createVault(PIN);
+    mockDevice.success = false;
+    expect(await stepUpWithoutPin('vault.erase', 'Erase')).toBeNull();
+  });
 });
 
 describe('VLT-01: PIN key bound to the phone hardware', () => {

@@ -19,6 +19,7 @@ import {
   toNewDocumentInput,
 } from '@/validation/documentSchema';
 
+import { bytesToBase64, randomBytes } from '../crypto';
 import { type CaptureSource, attachDocumentFiles, removeDocument } from '../documents';
 import { repositories } from '../repositories';
 import { writeTempFile } from '../storage/tempFiles';
@@ -33,6 +34,8 @@ export const TEST_DATA_MARK = 'Vaultlet test data';
 export interface SeedProgress {
   done: number;
   total: number;
+  /** What `done` / `total` count, when not items (e.g. 'MB'). */
+  unit?: string;
 }
 
 export interface SeedCounts {
@@ -501,8 +504,47 @@ function makeImage(seed: number, portrait: boolean): Uint8Array {
   return out;
 }
 
-/** A valid multi-page text PDF. */
-function makePdf(title: string, pages: number): Uint8Array {
+/**
+ * Worst case for backups: a full-size photo of pure noise. Noise barely compresses, so
+ * the stored JPEG stays big (a few MB) after the capture pipeline re-encodes it.
+ */
+function makeNoiseImage(): Uint8Array {
+  const width = 2400;
+  const height = 1600;
+  const raw = randomBytes((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++) raw[y * (width * 3 + 1)] = 0;
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header.set([8, 2, 0, 0, 0], 8);
+  const parts = [
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', zlibSync(raw, { level: 0 })),
+    pngChunk('IEND', new Uint8Array(0)),
+  ];
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
+
+/** Incompressible PDF comment lines, about `bytes` long, to make a PDF big. */
+function pdfPadding(bytes: number): string {
+  const text = bytesToBase64(randomBytes(Math.ceil((bytes * 3) / 4)));
+  const lines: string[] = [];
+  for (let index = 0; index < text.length; index += 76) {
+    lines.push(`%${text.slice(index, index + 76)}`);
+  }
+  return `${lines.join('\n')}\n`;
+}
+
+/** A valid multi-page text PDF, optionally padded to about `paddingBytes` more. */
+function makePdf(title: string, pages: number, paddingBytes = 0): Uint8Array {
   const safe = title.replace(/[()\\]/g, '').replace(/[^\x20-\x7e]/g, '-');
   const objects: string[] = [];
   const pageIds = Array.from({ length: pages }, (_, index) => 4 + index * 2);
@@ -524,7 +566,7 @@ function makePdf(title: string, pages: number): Uint8Array {
     objects[id + 1] = `<< /Length ${lines.length} >>\nstream\n${lines}\nendstream`;
   });
 
-  let body = '%PDF-1.4\n';
+  let body = `%PDF-1.4\n${paddingBytes > 0 ? pdfPadding(paddingBytes) : ''}`;
   const offsets: number[] = [];
   for (let id = 1; id < objects.length; id++) {
     offsets[id] = body.length;
@@ -631,6 +673,51 @@ export async function addTestData(
     }
     result.documents++;
     onProgress?.({ done: counts.cards + result.documents, total });
+    await yield_();
+  }
+  return result;
+}
+
+const HEAVY_PDF_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Backup stress test (PERF-01): documents with worst-case attachments until about
+ * `megabytes` of files are stored — a noise photo each, and every fourth a padded PDF.
+ * Removed with the rest of the test data.
+ */
+export async function addHeavyTestData(
+  megabytes: number,
+  onProgress?: (progress: SeedProgress) => void,
+): Promise<SeedCounts> {
+  assertDev();
+  const repos = repositories();
+  const random = prng(Date.now());
+  const result: SeedCounts = { accounts: 0, logins: 0, cards: 0, documents: 0, files: 0 };
+  const target = megabytes * 1024 * 1024;
+  let stored = 0;
+  for (let index = 0; stored < target; index++) {
+    const values = documentValues(index, random);
+    const parsed = documentFormSchema.safeParse(values);
+    if (!parsed.success) {
+      throw new Error(
+        `Test document ${index + 1} (${values.type}): ${parsed.error.issues[0]?.message ?? 'invalid'}`,
+      );
+    }
+    const document = repos.documents.create(toNewDocumentInput(parsed.data));
+    const pdf = index % 4 === 3;
+    const bytes = pdf ? makePdf(document.title, 1, HEAVY_PDF_BYTES) : makeNoiseImage();
+    const file = writeTempFile(bytes, `heavy-${index}.${pdf ? 'pdf' : 'png'}`);
+    const attached = await attachDocumentFiles(document.id, [
+      { source: { uri: file.uri, kind: pdf ? 'pdf' : 'image' }, role: pdf ? 'pdf' : 'front' },
+    ]);
+    stored += attached.reduce((sum, item) => sum + item.size, 0);
+    result.files += attached.length;
+    result.documents++;
+    onProgress?.({
+      done: Math.min(Math.round(stored / (1024 * 1024)), megabytes),
+      total: megabytes,
+      unit: 'MB',
+    });
     await yield_();
   }
   return result;

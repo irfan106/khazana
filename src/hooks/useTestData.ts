@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
 import {
+  addHeavyTestData,
   addTestData,
   removeTestData,
   type SeedCounts,
@@ -30,6 +31,20 @@ export function useTestData() {
     [refresh],
   );
 
+  const addHeavy = useCallback(
+    async (megabytes: number): Promise<SeedCounts> => {
+      setBusy(true);
+      try {
+        return await addHeavyTestData(megabytes, setProgress);
+      } finally {
+        setBusy(false);
+        setProgress(null);
+        await refresh();
+      }
+    },
+    [refresh],
+  );
+
   const remove = useCallback(async () => {
     setBusy(true);
     try {
@@ -40,5 +55,5 @@ export function useTestData() {
     }
   }, [refresh]);
 
-  return { add, remove, busy, progress };
+  return { add, addHeavy, remove, busy, progress };
 }

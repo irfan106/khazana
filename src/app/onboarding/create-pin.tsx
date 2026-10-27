@@ -123,7 +123,8 @@ export default function CreatePinScreen() {
       <View style={[styles.warning, { backgroundColor: colors.warningSoft }]}>
         <ShieldAlert size={18} color={colors.warning} strokeWidth={1.8} />
         <Text variant="caption" color="inkMuted" style={styles.warningText}>
-          Your PIN can&apos;t be recovered — it&apos;s the key to your encrypted data. Keep it safe.
+          Your PIN can&apos;t be recovered — it&apos;s the key to your encrypted data. If you forget
+          it, the only way back is to erase the vault and restore a backup, so make one soon.
         </Text>
       </View>
     </Screen>

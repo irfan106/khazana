@@ -95,7 +95,7 @@ const labelOf = <T,>(options: SheetOption<T>[], value: T) =>
   options.find((option) => option.value === value)?.label ?? '';
 
 function backupHint(iso: string | null): string {
-  if (!iso) return 'No backup yet';
+  if (!iso) return 'No backup yet · your only way back if you forget your PIN';
   const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
   if (days === 0) return 'Last backup today';
   return `Last backup ${days === 1 ? 'yesterday' : `${days} days ago`}`;

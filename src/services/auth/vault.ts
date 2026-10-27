@@ -508,6 +508,17 @@ export interface PinProtection {
 }
 
 /** How the PIN-wrapped key is protected on this phone (diagnostics; reveals no secret). */
+/**
+ * True when the PIN is bound to a hardware key that is gone (RR-02), so no PIN can open
+ * the vault any more. Never set by a wrong PIN.
+ */
+export async function isPinHardwareKeyMissing(): Promise<boolean> {
+  const stored = await readPinRecord().catch(() => null);
+  if (!stored || !recordHardware(stored.record)) return false;
+  const info = await pinHardwareInfo().catch(() => null);
+  return !info?.exists;
+}
+
 export async function describePinProtection(): Promise<PinProtection> {
   const stored = await readPinRecord().catch(() => null);
   const hardware = stored ? recordHardware(stored.record) : null;

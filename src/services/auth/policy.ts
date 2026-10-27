@@ -2,7 +2,14 @@ import * as LocalAuthentication from 'expo-local-authentication';
 
 import { randomId } from '../crypto';
 import type { ClockReading } from './lockout';
-import { onVaultLock, readVaultClock, type UnlockFailure, verifyVaultPin } from './vault';
+import {
+  isBiometricUnlockEnabled,
+  isPinHardwareKeyMissing,
+  onVaultLock,
+  readVaultClock,
+  type UnlockFailure,
+  verifyVaultPin,
+} from './vault';
 
 /**
  * Step-up authentication: one place that decides what proof each sensitive action
@@ -93,6 +100,38 @@ export async function stepUpWithDevice(
     promptMessage: prompt,
     disableDeviceFallback: false,
     cancelLabel: 'Cancel',
+  });
+  return result.success ? issue(action) : null;
+}
+
+/**
+ * When the vault PIN can't be used (forgotten, or its hardware key gone — RR-02), some
+ * PIN-only actions accept the phone's own check instead:
+ *   vault.erase    Always. No weaker than "Forgot PIN → erase" on the lock screen.
+ *   export.backup  Only when the PIN's hardware key is gone (no PIN can work), and only
+ *                  with a strong biometric, for a vault that already unlocks with it.
+ * Everything else still needs the PIN, so a fingerprint alone can't set a new one.
+ */
+export async function canStepUpWithoutPin(action: StepUpAction): Promise<boolean> {
+  if (action === 'vault.erase') return true;
+  if (action === 'export.backup') {
+    return (await isBiometricUnlockEnabled()) && (await isPinHardwareKeyMissing());
+  }
+  return false;
+}
+
+/** Confirms `action` without the vault PIN (see `canStepUpWithoutPin`). Null when cancelled. */
+export async function stepUpWithoutPin(
+  action: StepUpAction,
+  prompt: string,
+): Promise<StepUpGrant | null> {
+  if (!(await canStepUpWithoutPin(action))) throw new StepUpRequiredError(action);
+  const biometricOnly = action === 'export.backup';
+  const result = await LocalAuthentication.authenticateAsync({
+    promptMessage: prompt,
+    cancelLabel: 'Cancel',
+    disableDeviceFallback: biometricOnly,
+    ...(biometricOnly ? { biometricsSecurityLevel: 'strong' as const } : {}),
   });
   return result.success ? issue(action) : null;
 }

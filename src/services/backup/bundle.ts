@@ -20,6 +20,7 @@ import {
   tags,
   tidyDismissals,
 } from '../db/schema';
+import { wipeBytes } from '../crypto';
 import type { AppDatabase } from '../db/types';
 import { BackupError } from './format';
 
@@ -217,7 +218,7 @@ const documentSchema = z.object({
   archivedAt: nullableText,
 });
 
-const fileSchema = z.object({
+const fileMetaSchema = z.object({
   id: z.string().regex(/^[0-9a-f-]{36}$/i),
   documentId: z.string().min(1),
   role: z.enum(['front', 'back', 'page', 'pdf']),
@@ -226,7 +227,10 @@ const fileSchema = z.object({
   position: z.number().int(),
   hasThumbnail: z.boolean(),
   createdAt: iso,
-  /** Base64 plaintext — the bundle itself is encrypted as a whole. */
+});
+
+const fileSchema = fileMetaSchema.extend({
+  /** Base64 plaintext — a v1 bundle is encrypted as a whole. */
   data: z.string(),
   thumb: z.string().nullable(),
 });
@@ -285,8 +289,24 @@ export const bundleSchema = z.object({
   entityTags: z.array(entityTagSchema),
 });
 
+/** A streamed (v2) backup's manifest: every record, and only metadata for the files. */
+export const manifestSchema = bundleSchema.extend({
+  schemaVersion: z.literal(BUNDLE_SCHEMA_VERSION),
+  files: z.array(fileMetaSchema),
+});
+
 export type BackupBundle = z.infer<typeof bundleSchema>;
 export type BundleFile = BackupBundle['files'][number];
+export type BundleManifest = z.infer<typeof manifestSchema>;
+export type BundleFileMeta = BundleManifest['files'][number];
+
+/** Anything restorable: a whole v1 bundle, or a v2 manifest. */
+type RestorableBundle<F extends BundleFileMeta> = Omit<
+  BundleManifest,
+  'files' | 'schemaVersion'
+> & {
+  files: F[];
+};
 
 export interface BundleCounts {
   accounts: number;
@@ -296,7 +316,7 @@ export interface BundleCounts {
   files: number;
 }
 
-export const countBundle = (bundle: BackupBundle): BundleCounts => ({
+export const countBundle = (bundle: RestorableBundle<BundleFileMeta>): BundleCounts => ({
   accounts: bundle.accounts.length,
   logins: bundle.logins.length,
   cards: bundle.cards.length,
@@ -315,6 +335,8 @@ export interface BundleFileIO {
   begin(sweep: boolean): void;
   /** Seals a blob into the staging area. Throwing rolls the whole restore back. */
   stage(file: BundleFile): void;
+  /** Same, from plaintext bytes (streamed restore). */
+  stageBytes(id: string, data: Uint8Array, thumb: Uint8Array | null): void;
   /** Drops everything staged (the restore didn't commit). */
   discard(): void;
   /** Moves staged blobs named in `liveIds` into the vault (see `settleStagedFiles`). */
@@ -332,20 +354,26 @@ export function liveFileIds(db: AppDatabase): Set<string> {
   );
 }
 
+/** A v1-style bundle with every file inline (tests and the in-memory path). */
 export async function collectBundle(
   db: AppDatabase,
   io: Pick<BundleFileIO, 'read'>,
   now = new Date(),
 ): Promise<BackupBundle> {
-  const fileRows = db.select().from(documentFiles).all();
+  const manifest = collectManifest(db, now);
   const files: BundleFile[] = [];
-  for (const row of fileRows) {
+  for (const row of manifest.files) {
     files.push({
       ...row,
       data: await io.read(row.id, 'original'),
       thumb: row.hasThumbnail ? await io.read(row.id, 'thumb') : null,
     });
   }
+  return { ...manifest, files };
+}
+
+/** Every record, and the files' metadata only: their contents are streamed separately. */
+export function collectManifest(db: AppDatabase, now = new Date()): BundleManifest {
   return {
     schemaVersion: BUNDLE_SCHEMA_VERSION,
     exportedAt: now.toISOString(),
@@ -360,7 +388,7 @@ export async function collectBundle(
     profiles: db.select().from(profiles).all(),
     cards: db.select().from(cards).all(),
     documents: db.select().from(documents).all(),
-    files,
+    files: db.select().from(documentFiles).all(),
     // OS notification ids are device-local; the scheduler re-creates them.
     reminders: db
       .select()
@@ -372,14 +400,26 @@ export async function collectBundle(
   };
 }
 
+// Every file must belong to a document in the same bundle, once.
+function filesBelong(bundle: RestorableBundle<BundleFileMeta>): boolean {
+  const documentIds = new Set(bundle.documents.map((doc) => doc.id));
+  const fileIds = new Set(bundle.files.map((file) => file.id));
+  return (
+    fileIds.size === bundle.files.length &&
+    bundle.files.every((file) => documentIds.has(file.documentId))
+  );
+}
+
 export function parseBundle(payload: unknown): BackupBundle | null {
   const result = bundleSchema.safeParse(payload);
-  if (!result.success) return null;
-  const bundle = result.data;
-  // Every file must belong to a document in the same bundle.
-  const documentIds = new Set(bundle.documents.map((doc) => doc.id));
-  if (bundle.files.some((file) => !documentIds.has(file.documentId))) return null;
-  return bundle;
+  if (!result.success || !filesBelong(result.data)) return null;
+  return result.data;
+}
+
+export function parseManifest(payload: unknown): BundleManifest | null {
+  const result = manifestSchema.safeParse(payload);
+  if (!result.success || !filesBelong(result.data)) return null;
+  return result.data;
 }
 
 export type ImportMode = 'merge' | 'replace';
@@ -398,31 +438,122 @@ export function applyBundle(
   db: AppDatabase,
   bundle: BackupBundle,
   mode: ImportMode,
-  io: Omit<BundleFileIO, 'read'>,
+  io: Omit<BundleFileIO, 'read' | 'stageBytes'>,
 ): BundleCounts {
   const added: BundleCounts = { accounts: 0, logins: 0, cards: 0, documents: 0, files: 0 };
 
   io.begin(mode === 'replace');
   try {
-    importRows(db, bundle, mode, io, added);
+    importRows(db, bundle, mode, (file) => io.stage(file), added);
   } catch (error) {
     io.discard();
     throw error;
   }
+  settle(db, io);
+  return added;
+}
 
+function settle(db: AppDatabase, io: Pick<BundleFileIO, 'settle'>): void {
   try {
     io.settle(liveFileIds(db));
   } catch {
     throw new BackupError('files-pending');
   }
+}
+
+/** A streamed backup's file contents, read in manifest order. */
+export interface StreamedFiles {
+  /** Plaintext of `file` (and its thumbnail), the next file in the stream. */
+  next(file: BundleFileMeta): { data: Uint8Array; thumb: Uint8Array | null };
+  /** Reads past `file` (one this restore doesn't need). */
+  skip(file: BundleFileMeta): void;
+  /** Checks the stream ends right here: nothing cut off, nothing extra. */
+  finish(): void;
+}
+
+/** The files a restore will add: the same rule `importRows` applies. */
+function filesToImport(db: AppDatabase, manifest: BundleManifest, mode: ImportMode): Set<string> {
+  if (mode === 'replace') return new Set(manifest.files.map((file) => file.id));
+  const ids = (rows: { id: string }[]) => new Set(rows.map((row) => row.id));
+  const documentIds = ids(db.select({ id: documents.id }).from(documents).all());
+  const fileIds = ids(db.select({ id: documentFiles.id }).from(documentFiles).all());
+  return new Set(
+    manifest.files
+      .filter((file) => !fileIds.has(file.id) && !documentIds.has(file.documentId))
+      .map((file) => file.id),
+  );
+}
+
+const yieldToUi = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Restores a streamed (v2) backup, one file in memory at a time. Same rules and the
+ * same crash safety as `applyBundle`; the files are staged first, while the stream is
+ * read, so a cut-off or tampered file fails before any record changes.
+ */
+export async function applyStreamedBundle(
+  db: AppDatabase,
+  manifest: BundleManifest,
+  mode: ImportMode,
+  io: Omit<BundleFileIO, 'read' | 'stage'>,
+  files: StreamedFiles,
+  onProgress?: (done: number, total: number) => void,
+): Promise<BundleCounts> {
+  const added: BundleCounts = { accounts: 0, logins: 0, cards: 0, documents: 0, files: 0 };
+  const wanted = filesToImport(db, manifest, mode);
+
+  io.begin(mode === 'replace');
+  try {
+    let done = 0;
+    for (const file of manifest.files) {
+      if (wanted.has(file.id)) {
+        const { data, thumb } = files.next(file);
+        try {
+          io.stageBytes(file.id, data, thumb);
+        } finally {
+          wipeBytes(data);
+          if (thumb) wipeBytes(thumb);
+        }
+      } else {
+        files.skip(file);
+      }
+      onProgress?.(++done, manifest.files.length);
+      await yieldToUi();
+    }
+    files.finish();
+    importRows(
+      db,
+      manifest,
+      mode,
+      (file) => {
+        if (!wanted.has(file.id)) throw new Error('A file was not staged.');
+      },
+      added,
+    );
+  } catch (error) {
+    io.discard();
+    throw error;
+  }
+  settle(db, io);
   return added;
 }
 
-function importRows(
+const fileRow = (file: BundleFileMeta): BundleFileMeta => ({
+  id: file.id,
+  documentId: file.documentId,
+  role: file.role,
+  mime: file.mime,
+  size: file.size,
+  position: file.position,
+  hasThumbnail: file.hasThumbnail,
+  createdAt: file.createdAt,
+});
+
+function importRows<F extends BundleFileMeta>(
   db: AppDatabase,
-  bundle: BackupBundle,
+  bundle: RestorableBundle<F>,
   mode: ImportMode,
-  io: Pick<BundleFileIO, 'stage'>,
+  onFile: (file: F) => void,
   added: BundleCounts,
 ): void {
   db.transaction((tx) => {
@@ -559,9 +690,8 @@ function importRows(
     for (const file of bundle.files) {
       // Files only join documents imported in this run, never an existing one.
       if (fileIds.has(file.id) || !newDocumentIds.has(file.documentId)) continue;
-      const { data: _data, thumb: _thumb, ...row } = file;
-      tx.insert(documentFiles).values(row).run();
-      io.stage(file);
+      tx.insert(documentFiles).values(fileRow(file)).run();
+      onFile(file);
       added.files += 1;
     }
 

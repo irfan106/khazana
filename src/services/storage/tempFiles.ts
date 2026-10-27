@@ -41,11 +41,17 @@ function safeName(name: string): string {
  * share sheet shows; the random folder keeps names from colliding.
  */
 export function writeTempFile(bytes: Uint8Array, name: string): File {
+  const file = createTempFile(name);
+  file.write(bytes);
+  return file;
+}
+
+/** An empty temp file, for writing in pieces (see `writeTempFile`). */
+export function createTempFile(name: string): File {
   const folder = new Directory(tempDirectory(), randomId());
   folder.create({ idempotent: true });
   const file = new File(folder, safeName(name));
   file.create({ overwrite: true });
-  file.write(bytes);
   return file;
 }
 
