@@ -36,7 +36,7 @@ Choosing **No** skips the data-types and security questions (encryption in trans
 
 ### Step 2: Privacy policy
 
-Paste the public URL of the hosted policy (`docs/privacy-policy.html`).
+Paste the hosted policy URL: https://irfan106.github.io/vaultlet-privacy/privacy-policy.html (public repo `irfan106/vaultlet-privacy`; copy `docs/privacy-policy.html` there to update it).
 
 ### Step 3: Review and submit
 
