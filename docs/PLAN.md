@@ -10,7 +10,7 @@
 
 | Decision             | Default                                                       | Where to change                      |
 | -------------------- | ------------------------------------------------------------- | ------------------------------------ |
-| App name / bundle id | `Vaultlet` / `com.vaultlet.app`                               | `app.config.js`                      |
+| App name / bundle id | `Vaultlet` / `com.vaultlet.pocketvault`                       | `app.config.js`                      |
 | Package manager      | `npm`                                                         | —                                    |
 | Display font         | **Manrope** (300 display, 400 body, 500/600 labels)           | `design-system/tokens/typography.ts` |
 | CVV                  | Optional field, **off by default**, masked, reveal needs auth | Settings → Security                  |

@@ -8,7 +8,7 @@
  */
 
 const APP_NAME = 'Vaultlet';
-const BUNDLE_ID = 'com.vaultlet.app';
+const BUNDLE_ID = 'com.vaultlet.pocketvault';
 const SCHEME = 'vaultlet';
 
 // Local CLI runs default to the dev variant; release binaries never get dev tooling

@@ -1,6 +1,6 @@
 # Play Console: Data safety answers (Vaultlet 1.0.0)
 
-Play Console → App content → **Data safety**. Answers for the production build (`com.vaultlet.app`, versionCode 1).
+Play Console → App content → **Data safety**. Answers for the production build (`com.vaultlet.pocketvault`, versionCode 1).
 
 ## Why the answer is "no data collected"
 

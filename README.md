@@ -24,7 +24,7 @@ Full plan: [docs/PLAN.md](docs/PLAN.md)
 
 ## Variants
 
-`APP_VARIANT=development | preview | production` — each has its own bundle id (`com.vaultlet.app[.dev|.preview]`) and app name, so they install side by side. EAS profiles set it automatically.
+`APP_VARIANT=development | preview | production` — each has its own bundle id (`com.vaultlet.pocketvault[.dev|.preview]`) and app name, so they install side by side. EAS profiles set it automatically.
 
 ## CNG
 
