@@ -9,6 +9,7 @@ import {
   type SeedCounts,
   type SeedProgress,
 } from '@/services/dev/testData';
+import { useSettingsStore } from '@/stores/settingsStore';
 
 /** Dev-only: fills the open vault with test cards/documents, or removes them. */
 export function useTestData() {
@@ -49,7 +50,10 @@ export function useTestData() {
   const addDemo = useCallback(async (): Promise<SeedCounts> => {
     setBusy(true);
     try {
-      return await addStoreDemoData(setProgress);
+      const added = await addStoreDemoData(setProgress);
+      // Screenshots shouldn't show the first-backup nudge.
+      useSettingsStore.getState().setLastBackupAt(new Date().toISOString());
+      return added;
     } finally {
       setBusy(false);
       setProgress(null);

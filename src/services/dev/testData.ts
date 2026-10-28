@@ -738,8 +738,13 @@ export async function addStoreDemoData(
   const today = new Date();
   const dueDay = (offset: number) => String(((today.getDate() + offset - 1) % 28) + 1);
 
-  const sara = repos.profiles.create({ name: 'Sara', relation: 'spouse' }).id;
-  const dad = repos.profiles.create({ name: 'Dad', relation: 'parent' }).id;
+  // Reused on a second run, so re-seeding doesn't duplicate the family.
+  const existing = repos.profiles.list();
+  const person = (name: string, relation: 'spouse' | 'parent') =>
+    existing.find((profile) => profile.name === name)?.id ??
+    repos.profiles.create({ name, relation }).id;
+  const sara = person('Sara', 'spouse');
+  const dad = person('Dad', 'parent');
 
   const accounts = [
     {

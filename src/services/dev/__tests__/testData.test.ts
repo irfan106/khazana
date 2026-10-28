@@ -15,7 +15,10 @@ jest.mock('../../repositories', () => ({
     benefits: { create: jest.fn() },
     milestones: { create: jest.fn() },
     documents: { create: jest.fn((input: { title: string }) => ({ id: 'doc', ...input })) },
-    profiles: { create: jest.fn((input: { name: string }) => ({ id: input.name, ...input })) },
+    profiles: {
+      list: jest.fn(() => []),
+      create: jest.fn((input: { name: string }) => ({ id: input.name, ...input })),
+    },
   }),
 }));
 
