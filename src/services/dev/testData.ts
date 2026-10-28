@@ -678,6 +678,347 @@ export async function addTestData(
   return result;
 }
 
+// ---------------------------------------------------------------------------
+// Store screenshots: a small, tidy vault with made-up banks and people (no real
+// brands), published test card numbers and checksum-valid but fake ID numbers.
+
+const DEMO_BANKS = { north: 'Northwind Bank', harbor: 'Harbor Bank', lotus: 'Lotus Bank' };
+
+function demoCard(
+  values: {
+    number: string;
+    network: CardNetwork;
+    expiry: string;
+    holderName: string;
+    issuer: string;
+    nickname: string;
+    kind: CardKind;
+    themeId: string;
+    profileId: string;
+  } & Partial<{
+    creditLimit: string;
+    outstanding: string;
+    statementDay: string;
+    dueDay: string;
+    renewalMonth: string;
+    accountId: string;
+  }>,
+) {
+  return {
+    cvv: values.network === 'amex' ? '1234' : '123',
+    pin: '',
+    removePin: false,
+    helpline: '',
+    creditLimit: '',
+    outstanding: '',
+    statementDay: '',
+    dueDay: '',
+    renewalMonth: '',
+    accountId: '',
+    notes: TEST_DATA_MARK,
+    ...values,
+  };
+}
+
+const demoExpiry = (yearsAhead: number, month: number) =>
+  `${pad(month)}/${String(new Date().getFullYear() + yearsAhead).slice(-2)}`;
+
+function demoAadhaar(base: string) {
+  const full = base + verhoeffCheckDigit(base);
+  return `${full.slice(0, 4)} ${full.slice(4, 8)} ${full.slice(8)}`;
+}
+
+/** Fills the open vault with the store-screenshot data set. Removed with the rest of the test data. */
+export async function addStoreDemoData(
+  onProgress?: (progress: SeedProgress) => void,
+): Promise<SeedCounts> {
+  assertDev();
+  const repos = repositories();
+  const result: SeedCounts = { accounts: 0, logins: 0, cards: 0, documents: 0, files: 0 };
+  const today = new Date();
+  const dueDay = (offset: number) => String(((today.getDate() + offset - 1) % 28) + 1);
+
+  const sara = repos.profiles.create({ name: 'Sara', relation: 'spouse' }).id;
+  const dad = repos.profiles.create({ name: 'Dad', relation: 'parent' }).id;
+
+  const accounts = [
+    {
+      ...emptyAccountForm(),
+      bank: DEMO_BANKS.north,
+      nickname: 'Salary account',
+      holderName: 'ARJUN MEHTA',
+      accountType: 'salary',
+      accountNumber: '50100234567890',
+      ifsc: 'NWBK0001234',
+      branch: 'Indiranagar',
+      upiId: 'arjun@northwind',
+      customerId: '81234567',
+      notes: TEST_DATA_MARK,
+    },
+    {
+      ...emptyAccountForm(sara),
+      bank: DEMO_BANKS.lotus,
+      nickname: 'Savings',
+      holderName: 'SARA MEHTA',
+      accountType: 'savings',
+      accountNumber: '002301567812',
+      ifsc: 'LOTS0004567',
+      branch: 'Koramangala',
+      upiId: 'sara@lotus',
+      notes: TEST_DATA_MARK,
+    },
+  ];
+  const accountIds: string[] = [];
+  for (const [index, values] of accounts.entries()) {
+    const parsed = accountFormSchema.safeParse(values);
+    if (!parsed.success) {
+      throw new Error(`Demo account ${index + 1}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
+    }
+    accountIds.push(repos.accounts.create(toAccountInput(parsed.data)).id);
+    result.accounts++;
+  }
+
+  const cards = [
+    demoCard({
+      number: '4111111111111111',
+      network: 'visa',
+      expiry: demoExpiry(3, 8),
+      holderName: 'ARJUN MEHTA',
+      issuer: DEMO_BANKS.north,
+      nickname: 'Travel',
+      kind: 'credit',
+      themeId: 'midnight',
+      profileId: 'me',
+      creditLimit: '300000',
+      outstanding: '42500',
+      statementDay: dueDay(-12),
+      dueDay: dueDay(4),
+      renewalMonth: String(((today.getMonth() + 3) % 12) + 1),
+    }),
+    demoCard({
+      number: '5555555555554444',
+      network: 'mastercard',
+      expiry: demoExpiry(2, 3),
+      holderName: 'ARJUN MEHTA',
+      issuer: DEMO_BANKS.harbor,
+      nickname: 'Shopping',
+      kind: 'credit',
+      themeId: 'emerald',
+      profileId: 'me',
+      creditLimit: '150000',
+      outstanding: '18200',
+      statementDay: dueDay(-5),
+      dueDay: dueDay(12),
+    }),
+    demoCard({
+      number: luhnComplete('652212345678901'),
+      network: 'rupay',
+      expiry: demoExpiry(4, 11),
+      holderName: 'ARJUN MEHTA',
+      issuer: DEMO_BANKS.north,
+      nickname: '',
+      kind: 'debit',
+      themeId: 'graphite',
+      profileId: 'me',
+      accountId: accountIds[0]!,
+    }),
+    demoCard({
+      number: '5105105105105100',
+      network: 'mastercard',
+      expiry: demoExpiry(3, 1),
+      holderName: 'SARA MEHTA',
+      issuer: DEMO_BANKS.lotus,
+      nickname: '',
+      kind: 'credit',
+      themeId: 'rosegold',
+      profileId: sara,
+      creditLimit: '200000',
+      outstanding: '9600',
+      statementDay: dueDay(-2),
+      dueDay: dueDay(18),
+    }),
+    demoCard({
+      number: '4012888888881881',
+      network: 'visa',
+      expiry: demoExpiry(2, 6),
+      holderName: 'ARJUN MEHTA',
+      issuer: DEMO_BANKS.harbor,
+      nickname: 'Forex',
+      kind: 'forex',
+      themeId: 'aurora',
+      profileId: 'me',
+    }),
+  ];
+  const perks: Record<number, Omit<Parameters<typeof repos.benefits.create>[0], 'cardId'>[]> = {
+    0: [
+      { category: 'travel', rewardRate: 6, description: '10X points on flights and hotels' },
+      { category: 'lounge', description: '8 domestic lounge visits a year' },
+      { category: 'dining', rewardRate: 3, description: '3% back on dining' },
+    ],
+    1: [
+      { category: 'online', rewardRate: 5, description: '5% back on online shopping' },
+      { category: 'groceries', rewardRate: 2, description: '2% back on groceries' },
+    ],
+    3: [{ category: 'fuel', rewardRate: 1, description: '1% fuel surcharge waiver' }],
+  };
+  const total = cards.length + 7;
+  for (const [index, values] of cards.entries()) {
+    const parsed = cardFormSchema.safeParse(values);
+    if (!parsed.success) {
+      throw new Error(`Demo card ${index + 1}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
+    }
+    const card = repos.cards.create({ ...toNewCardInput(parsed.data), isFavorite: index === 0 });
+    for (const perk of perks[index] ?? []) repos.benefits.create({ cardId: card.id, ...perk });
+    if (index === 0) {
+      repos.milestones.create({
+        cardId: card.id,
+        title: 'Annual fee waiver',
+        target: 400_000_00,
+        spent: 268_000_00,
+      });
+    }
+    result.cards++;
+    onProgress?.({ done: result.cards, total });
+  }
+
+  const logins = [
+    { title: 'Email', url: 'mail.example.com', username: 'arjun@example.com', category: 'email' },
+    {
+      title: 'Northwind NetBanking',
+      url: 'netbanking.northwind.example',
+      username: '81234567',
+      category: 'banking',
+    },
+    {
+      title: 'Electricity bill',
+      url: 'power.example.in',
+      username: '7012345678',
+      category: 'other',
+    },
+    { title: 'Office VPN', url: '', username: 'amehta', category: 'work' },
+    { title: 'Wi-Fi at home', url: '', username: '', category: 'other' },
+  ];
+  for (const [index, seed] of logins.entries()) {
+    const parsed = loginFormSchema.safeParse({
+      ...seed,
+      // Two share a password so the reused-password warning shows.
+      password: index === 2 || index === 4 ? 'Sunflower-Garden-42' : `Vx7#qL${index}mT9!pRw2`,
+      notes: TEST_DATA_MARK,
+      profileId: 'me',
+    });
+    if (!parsed.success) {
+      throw new Error(`Demo login ${index + 1}: ${parsed.error.issues[0]?.message ?? 'invalid'}`);
+    }
+    repos.logins.create({ ...toLoginInput(parsed.data), isFavorite: index === 0 });
+    result.logins++;
+  }
+
+  const docs: {
+    type: DocumentType;
+    profileId: string;
+    holderName: string;
+    number: string;
+    issuer?: string;
+    expiresInDays?: number;
+    fields?: Record<string, string>;
+    files: ('front' | 'back' | 'pdf')[];
+  }[] = [
+    {
+      type: 'aadhaar',
+      profileId: 'me',
+      holderName: 'Arjun Mehta',
+      number: demoAadhaar('23456789012'),
+      fields: { dob: '14/02/1990' },
+      files: ['front', 'back'],
+    },
+    {
+      type: 'pan',
+      profileId: 'me',
+      holderName: 'Arjun Mehta',
+      number: 'ABCPM1234F',
+      fields: { dob: '14/02/1990' },
+      files: ['front'],
+    },
+    {
+      type: 'passport',
+      profileId: 'me',
+      holderName: 'Arjun Mehta',
+      number: 'Z1234567',
+      issuer: 'Passport Office, Bengaluru',
+      expiresInDays: 150,
+      fields: { nationality: 'Indian', dob: '14/02/1990' },
+      files: ['front', 'back'],
+    },
+    {
+      type: 'driving_licence',
+      profileId: 'me',
+      holderName: 'Arjun Mehta',
+      number: 'KA03 20120012345',
+      issuer: 'RTO Bengaluru',
+      expiresInDays: 2400,
+      fields: { vehicleClasses: 'LMV, MCWG' },
+      files: ['front', 'back'],
+    },
+    {
+      type: 'insurance',
+      profileId: 'me',
+      holderName: 'Arjun Mehta',
+      number: 'POL/2026/HM/004512',
+      issuer: 'Northwind General Insurance',
+      expiresInDays: 24,
+      fields: { policyType: 'Health', sumInsured: '1000000' },
+      files: ['pdf'],
+    },
+    {
+      type: 'aadhaar',
+      profileId: sara,
+      holderName: 'Sara Mehta',
+      number: demoAadhaar('34567890123'),
+      files: ['front', 'back'],
+    },
+    {
+      type: 'passport',
+      profileId: dad,
+      holderName: 'Vikram Mehta',
+      number: 'Y7654321',
+      issuer: 'Passport Office, Bengaluru',
+      expiresInDays: 1800,
+      fields: { nationality: 'Indian' },
+      files: ['front'],
+    },
+  ];
+  for (const [index, seed] of docs.entries()) {
+    const spec = documentTypeSpec(seed.type);
+    const values = emptyDocumentForm(seed.type, seed.profileId);
+    values.holderName = seed.holderName;
+    values.number = seed.number;
+    if (seed.issuer && spec.issuerLabel) values.issuer = seed.issuer;
+    if (seed.expiresInDays !== undefined) {
+      values.expiresOn = displayDate(daysFromNow(seed.expiresInDays));
+    }
+    Object.assign(values.fields, seed.fields);
+    values.notes = TEST_DATA_MARK;
+    const parsed = documentFormSchema.safeParse(values);
+    if (!parsed.success) {
+      throw new Error(
+        `Demo document ${index + 1} (${seed.type}): ${parsed.error.issues[0]?.message ?? 'invalid'}`,
+      );
+    }
+    const document = repos.documents.create(toNewDocumentInput(parsed.data));
+    const sources = seed.files.map((role, position) => {
+      const pdf = role === 'pdf';
+      const bytes = pdf ? makePdf(document.title, 2) : makeImage(index * 3 + position + 2, false);
+      const file = writeTempFile(bytes, `demo-${index}-${position}.${pdf ? 'pdf' : 'png'}`);
+      return { source: { uri: file.uri, kind: pdf ? 'pdf' : 'image' } as CaptureSource, role };
+    });
+    result.files += (await attachDocumentFiles(document.id, sources)).length;
+    result.documents++;
+    onProgress?.({ done: cards.length + result.documents, total });
+    await yield_();
+  }
+  return result;
+}
+
 const HEAVY_PDF_BYTES = 8 * 1024 * 1024;
 
 /**

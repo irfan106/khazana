@@ -1,4 +1,4 @@
-import { addTestData } from '../testData';
+import { addStoreDemoData, addTestData } from '../testData';
 
 jest.mock('../../documents', () => ({
   attachDocumentFiles: jest.fn(async (_id: string, sources: unknown[]) => sources),
@@ -15,8 +15,21 @@ jest.mock('../../repositories', () => ({
     benefits: { create: jest.fn() },
     milestones: { create: jest.fn() },
     documents: { create: jest.fn((input: { title: string }) => ({ id: 'doc', ...input })) },
+    profiles: { create: jest.fn((input: { name: string }) => ({ id: input.name, ...input })) },
   }),
 }));
+
+describe('addStoreDemoData', () => {
+  it('generates a valid screenshot vault', async () => {
+    await expect(addStoreDemoData()).resolves.toEqual({
+      accounts: 2,
+      logins: 5,
+      cards: 5,
+      documents: 7,
+      files: 11,
+    });
+  });
+});
 
 describe('addTestData', () => {
   it('generates 50 valid cards and 50 valid documents', async () => {

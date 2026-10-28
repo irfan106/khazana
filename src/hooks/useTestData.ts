@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 
 import {
   addHeavyTestData,
+  addStoreDemoData,
   addTestData,
   removeTestData,
   type SeedCounts,
@@ -45,6 +46,17 @@ export function useTestData() {
     [refresh],
   );
 
+  const addDemo = useCallback(async (): Promise<SeedCounts> => {
+    setBusy(true);
+    try {
+      return await addStoreDemoData(setProgress);
+    } finally {
+      setBusy(false);
+      setProgress(null);
+      await refresh();
+    }
+  }, [refresh]);
+
   const remove = useCallback(async () => {
     setBusy(true);
     try {
@@ -55,5 +67,5 @@ export function useTestData() {
     }
   }, [refresh]);
 
-  return { add, addHeavy, remove, busy, progress };
+  return { add, addHeavy, addDemo, remove, busy, progress };
 }
