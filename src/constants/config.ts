@@ -14,3 +14,6 @@ export const APP_VARIANT: AppVariant =
  * without APP_VARIANT set.
  */
 export const IS_DEV_VARIANT = APP_VARIANT === 'development' && __DEV__;
+
+/** Hosted copy of docs/privacy-policy.html (public repo irfan106/vaultlet-privacy). */
+export const PRIVACY_POLICY_URL = 'https://irfan106.github.io/vaultlet-privacy/privacy-policy.html';

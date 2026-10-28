@@ -8,6 +8,7 @@ import {
   ClipboardX,
   CreditCard,
   Eye,
+  FileText,
   Fingerprint,
   KeyRound,
   Lock,
@@ -23,7 +24,7 @@ import {
   Wand2,
 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 
 import { TAB_BAR_CLEARANCE } from '@/components/common';
@@ -36,7 +37,7 @@ import {
   SettingsSection,
   type SheetOption,
 } from '@/components/settings';
-import { IS_DEV_VARIANT } from '@/constants/config';
+import { IS_DEV_VARIANT, PRIVACY_POLICY_URL } from '@/constants/config';
 import {
   Button,
   cardThemes,
@@ -289,6 +290,13 @@ export default function SettingsScreen() {
                 accessibilityLabel={`Erase after ${WIPE_AFTER_FAILURES} wrong PINs`}
               />
             </SettingsRow>
+            <SettingsDivider />
+            <SettingsRow
+              icon={FileText}
+              label="Privacy policy"
+              hint="Opens in your browser"
+              onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}
+            />
           </SettingsSection>
 
           <SettingsSection title="Reminders" index={3}>
