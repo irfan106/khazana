@@ -34,7 +34,7 @@ const config = {
   name: variantName,
   slug: 'vaultlet',
   scheme: IS_DEV ? `${SCHEME}-dev` : IS_PREVIEW ? `${SCHEME}-preview` : SCHEME,
-  version: '1.0.0',
+  version: '1.0.1',
   orientation: 'portrait',
   icon: './assets/icon.png',
   userInterfaceStyle: 'automatic',
@@ -58,7 +58,7 @@ const config = {
   android: {
     package: `${BUNDLE_ID}${variantSuffix}`,
     // Play needs a higher number for every upload: bump it with each release.
-    versionCode: 1,
+    versionCode: 2,
     allowBackup: false,
     adaptiveIcon: {
       backgroundColor: ICON_TILE,
